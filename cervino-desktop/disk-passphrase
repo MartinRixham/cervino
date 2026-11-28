@@ -19,6 +19,35 @@
 
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
+# Loads the drivers of devices that turn up while this asks, the keyboard's
+# among them, as nlplug-findfs would, but can't then: its cryptsetup thread
+# holds a lock while it reads what this prints, and its event loop takes
+# that lock for each block device that appears, so a block device found
+# after the disk (a VM's CD drive, a card reader) stops it there, before
+# it has loaded the keyboard's driver (usbhid), which the passphrase is
+# then waited for from. Every half second, the devices' modaliases, and
+# when they change, modprobe for them (once each: loaded is no error). Its
+# output not that of this, which nlplug-findfs reads to the end; it ends
+# with this, or once this has gone.
+load_drivers() {
+	set -f
+	seen=
+	while kill -0 "$1" 2>/dev/null; do
+		# shellcheck disable=SC2046
+		now=$(cat $(find /sys/devices -name modalias) 2>/dev/null | sort -u)
+		if [ "$now" != "$seen" ]; then
+			# shellcheck disable=SC2086
+			[ -z "$now" ] || modprobe -q -b -a $now
+			seen=$now
+		fi
+		sleep 0.5
+	done
+}
+load_drivers $$ </dev/null >/dev/null 2>&1 &
+loader=$!
+trap 'kill "$loader" 2>/dev/null; stty echo 2>/dev/null' EXIT
+trap 'exit 1' INT TERM HUP
+
 cryptroot=
 # shellcheck disable=SC2013
 for opt in $(cat /proc/cmdline); do
@@ -82,9 +111,6 @@ if [ -x "$prompt" ]; then
 	*) failed ;;
 	esac
 fi
-
-trap 'stty echo 2>/dev/null' EXIT
-trap 'exit 1' INT TERM HUP
 
 while [ "$tries" -gt 0 ]; do
 	tries=$((tries - 1))
