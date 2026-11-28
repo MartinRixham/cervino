@@ -354,12 +354,19 @@ cmdline="$cmdline rootfstype=btrfs modules=$modules${KERNELOPTS:+ $KERNELOPTS}"
 case " $(cat /proc/cmdline) " in *" nomodeset "*) cmdline="nomodeset $cmdline" ;; esac
 
 # A serial console the install runs on is the installed system's too.
+# Otherwise the screen is (unless KERNELOPTS names one, as the Pi's
+# console=tty1): without console=, an arm64 machine's firmware can make
+# its serial port the console (ACPI's SPCR table, as a VM's has), where
+# the boot's messages (OpenRC's) would then go, leaving the screen blank
+# from the passphrase prompt to the login screen.
 tty=$(tty 2>/dev/null)
 case $tty in /dev/ttyS[0-9]* | /dev/ttyAMA[0-9]*)
 	case " $cmdline " in *" console=${tty#/dev/} "*|*" console=${tty#/dev/},"*) ;; *)
 		speed=$(stty speed < "$tty" 2>/dev/null || echo 115200)
 		cmdline="$cmdline console=${tty#/dev/},$speed" ;;
 	esac ;;
+*)
+	case " $cmdline " in *" console="*) ;; *) cmdline="$cmdline console=tty0" ;; esac ;;
 esac
 
 mkdir -p "$mnt"/etc/kernel
