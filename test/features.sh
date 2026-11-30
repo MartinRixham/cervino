@@ -1059,6 +1059,23 @@ t_autologin_keyring() {
 		{ echo "mkinitfs.conf lacks the cervino-passphrase feature"; return 1; }
 }
 
+# tty1 showed boot-splash, not its login prompt, from the end of the boot
+# until GDM's display server had the screen, and handed it over: what
+# /run/cervino-boot-splash says.
+t_boot_splash() {
+	local how
+	grep -q '^tty1:.*/usr/libexec/cervino/boot-splash ' /etc/inittab ||
+		{ echo "inittab does not start tty1's getty through boot-splash"; return 1; }
+	service_enabled gdm || { echo "gdm not enabled"; return 2; }
+	how=$(cat /run/cervino-boot-splash 2>/dev/null) ||
+		{ echo "boot-splash has not run this boot"; return 1; }
+	case $how in
+	"handed over" | "display server already up") return 0 ;;
+	"no framebuffer" | "not on screen") echo "not shown: $how"; return 2 ;;
+	*) echo "boot-splash: $how"; return 1 ;;
+	esac
+}
+
 # The initramfs's passphrase prompt is on screen: the console had a frame
 # buffer before the root, which the passphrase opens, was mounted. On a PC
 # the firmware's does; a Pi's firmware leaves one only sometimes, so there
@@ -1468,6 +1485,7 @@ run_test "Media sharing (Rygel) from GNOME Settings"    t_media_sharing
 run_test "Password storage (Secret Service)"           t_secret_service
 run_test "Autologin unlocks keyring (disk passphrase)"  t_autologin_keyring
 run_test "Disk passphrase prompt on screen"             t_passphrase_prompt_visible
+run_test "Boot splash until GDM, not a login prompt"    t_boot_splash
 run_test "Sandboxed app store (Flatpak)"               t_app_store_sandbox
 run_test "Package repositories fetched over HTTPS"     t_package_repos_https
 run_test "Distribution packages in GNOME Software"     t_app_store_distro_packages
