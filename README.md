@@ -585,6 +585,14 @@ added to `/etc/pam.d/gdm-autologin` by `cervino-desktop`), reads it and
 hands it to `pam_gnome_keyring`. GDM's own `pam_gdm` does this on other
 distributions, but Alpine builds it without keyutils, which it needs.
 
+Between the end of the boot and GDM, the screen shows a spinner in the same
+style instead of tty1's login prompt:
+[`boot-splash`](cervino-desktop/boot-splash.c), which `/etc/inittab` runs
+in front of tty1's getty, once a boot. It hands the screen over to GDM's
+display server once that is up, without a flash of the console, and gives
+up (the login prompt shows) when GDM isn't running or hasn't come up after
+two minutes. How it ended is in `/run/cervino-boot-splash`.
+
 That only unlocks a login keyring whose password is the disk's passphrase.
 The keyring is made at the first login, with the password it was given:
 your account's, if you logged in with it before turning on the automatic

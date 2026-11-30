@@ -46,10 +46,10 @@ triggers="$pkgname.trigger=/etc/apparmor.d:/etc/apparmor.d/*:/boot:/etc/mkinitfs
 # abuild would make the package provide a cmd: for each of its commands,
 # and cmd:apk, for the apk wrapper, conflicts with apk-tools' own; so no
 # tracing, and the /bin/sh the install scripts need is listed by hand.
-# The package has programs built for its target (passphrase-prompt, and the
-# Pi's tryboot): abuild would refuse that in a noarch package, but the build
-# makes one package per target anyway (its dependencies differ), indexed as
-# its architecture's.
+# The package has programs built for its target (passphrase-prompt,
+# boot-splash, and the Pi's tryboot): abuild would refuse that in a noarch
+# package, but the build makes one package per target anyway (its
+# dependencies differ), indexed as its architecture's.
 options="!check !tracedeps !archcheck"
 
 build() {
@@ -57,6 +57,8 @@ build() {
 	${CC:-gcc} -O2 -Wall -Wextra -Werror $(pkg-config --cflags freetype2) \
 		-o "$srcdir"/passphrase-prompt "$startdir"/passphrase-prompt.c \
 		$(pkg-config --libs freetype2) -lm
+	${CC:-gcc} -O2 -Wall -Wextra -Werror -o "$srcdir"/boot-splash \
+		"$startdir"/boot-splash.c -lm
 	[ "$TARGET" = rpi ] || return 0
 	clang --target=aarch64-linux-musl -O2 -Wall -Wextra -Werror -ffreestanding \
 		-fno-stack-protector -nostdlib -static -fuse-ld=lld -Wl,--build-id=none -s \
@@ -445,6 +447,10 @@ EOF
 	# The initramfs adds a plain getty for a serial console it finds; the live
 	# image's lbu shim wraps that one on installed systems.
 	makefile root:root 0644 "$pkgdir"/etc/inittab < "$startdir"/inittab
+	# tty1's getty is started through boot-splash, which covers the screen
+	# from the end of the boot until GDM's display server has it, in the
+	# passphrase prompt's style, instead of the login prompt.
+	install -Dm755 "$srcdir"/boot-splash "$pkgdir"/usr/libexec/cervino/boot-splash
 
 	# Alpine's gnome-shell (50) is newer than its gnome-session and GDM (48), and
 	# misses two of their protocols, so this session helper stands in for it:

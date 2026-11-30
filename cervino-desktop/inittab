@@ -9,8 +9,9 @@
 # A new version of an atomic install, on trial, has started.
 ::once:/usr/libexec/cervino/boot-trial boot
 
-# Set up a couple of getty's
-tty1::respawn:/usr/libexec/cervino/apparmor-exec busybox-getty /sbin/getty 38400 tty1
+# Set up a couple of getty's. tty1's shows a splash first, once a boot,
+# until GDM has the screen.
+tty1::respawn:/usr/libexec/cervino/boot-splash /usr/libexec/cervino/apparmor-exec busybox-getty /sbin/getty 38400 tty1
 tty2::respawn:/usr/libexec/cervino/apparmor-exec busybox-getty /sbin/getty 38400 tty2
 tty3::respawn:/usr/libexec/cervino/apparmor-exec busybox-getty /sbin/getty 38400 tty3
 tty4::respawn:/usr/libexec/cervino/apparmor-exec busybox-getty /sbin/getty 38400 tty4
