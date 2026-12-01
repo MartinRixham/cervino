@@ -78,6 +78,7 @@ jobs:
           - showtime
           - dnsmasq
           - libsoup3
+          - pipewire
           - tui-torrent
           - bapk
           - qstop

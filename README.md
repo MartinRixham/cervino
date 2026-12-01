@@ -62,8 +62,9 @@ from a desktop distribution:
   given real-time priority through RealtimeKit, with AirPlay
   speakers on the network as outputs (playing after 30 s of silence starts
   a new AirPlay session, so a speaker that has dropped the old one
-  recovers, and a speaker whose output went away on an error is found
-  again), `xdg-utils`, Flatpak
+  recovers, a speaker whose output went away on an error is found
+  again, and audio packets a speaker missed are sent again, so the sound
+  doesn't cut out when Wi-Fi loses one), `xdg-utils`, Flatpak
   with Flathub, and the SPICE guest agent for VMs (installed only in a VM)
 - `gst-libav` (FFmpeg's decoders for GStreamer): multithreaded H.264 and
   HEVC, and the AC-3, E-AC-3 and DTS sound tracks of most video files, and
@@ -252,7 +253,7 @@ longer applies) shows up without a push. You can also start it by hand from
 the Actions tab and choose an Alpine branch there. Pushing a `v*` tag also publishes the images
 as a GitHub release, and the packages built for them (`cervino-desktop`,
 `cervino-vlc`, `cervino-gstreamer`, `cervino-terminal`, `cervino-upnp`,
-`mutter`, `dnsmasq`, `libsoup3`, `tui-torrent`, `bapk`, `qstop`,
+`mutter`, `dnsmasq`, `libsoup3`, `pipewire`, `tui-torrent`, `bapk`, `qstop`,
 `bijiben`, `rpi-keyboard-config`, `tomesole`, `spotatui`,
 `mullvad-containers`, `pam-cryptsetup-keyring`, and the Pi's
 `wpa_supplicant`, `bluez`, `mesa`, `firefox`, `rpi-keyboard-fw-update` and
@@ -806,12 +807,15 @@ a custom profile (`gnomelive`) that extends `profile_standard`:
      job of its own, only when its sources or Alpine's version change,
      and the image's build takes them all from there (`ONLY` and
      `CACHE_ONLY`);
-   - for every target, `mutter`, `showtime`, `dnsmasq` and `libsoup3`,
-     built from [`patched/`](patched): Alpine's, with patches of ours that keep GNOME
+   - for every target, `mutter`, `showtime`, `dnsmasq`, `libsoup3` and
+     `pipewire`, built from [`patched/`](patched): Alpine's, with patches of
+     ours that keep GNOME
      Shell from crashing when a window's buffer can't be loaded onto the
      GPU (as can happen going fullscreen on the Pi), Showtime's sound from
-     skipping on an AirPlay speaker, and names from failing to resolve
-     through a VPN after switching between VPN connections, and with
+     skipping on an AirPlay speaker, names from failing to resolve
+     through a VPN after switching between VPN connections, and an
+     AirPlay speaker's sound from cutting out when it misses a packet
+     (PipeWire didn't send one again when the speaker asked), and with
      libsoup's upstream fix that keeps media shared with Media Sharing
      from stopping after a second;
    - for every target, the packages in [`extra/`](extra), which Alpine

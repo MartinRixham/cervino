@@ -503,10 +503,11 @@ builder_main() {
 	# Alpine's, with patches (README.md says what for): Raspberry Pi OS's
 	# and ours from rpi/ on the Pi, ours from patched/ on every target. mutter
 	# comes first, so that it builds with Alpine's mesa-dev.
-	# wpa_supplicant, bluez, mesa, firefox, mutter, dnsmasq and libsoup3 rank
-	# above Alpine's and so replace them, their -dbg packages too; the rest go in
-	# cervino-vlc and cervino-gstreamer (below), but rpi/linux-rpi, published
-	# as cervino-kernel, the Pi's kernel (see its APKBUILD).
+	# wpa_supplicant, bluez, mesa, firefox, mutter, dnsmasq, libsoup3 and
+	# pipewire rank above Alpine's and so replace them, their -dbg packages
+	# too; the rest go in cervino-vlc and cervino-gstreamer (below), but
+	# rpi/linux-rpi, published as cervino-kernel, the Pi's kernel (see its
+	# APKBUILD).
 	# Each is Alpine's APKBUILD of one version (its _alpine) with the
 	# patches: stop if Alpine's has moved on, as its changes (security
 	# fixes, rebuilds for libraries' new sonames) would be missing.
@@ -527,7 +528,8 @@ builder_main() {
 	# CACHE_ONLY (all: every one) must come from the cache (CI builds each
 	# in a job of its own, before the image's).
 	local name file repodir=/work/packages/cervino/$ARCH
-	local patched="mutter showtime dnsmasq libsoup3" replaces="mutter dnsmasq libsoup3"
+	local patched="mutter showtime dnsmasq libsoup3 pipewire"
+	local replaces="mutter dnsmasq libsoup3 pipewire"
 	local extra="tui-torrent bapk qstop bijiben rpi-keyboard-config tomesole spotatui"
 	extra+=" mullvad-containers pam-cryptsetup-keyring"
 	local -A pkgfiles alpinever

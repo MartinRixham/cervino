@@ -1,0 +1,191 @@
+An AirPlay (RAOP) receiver that misses an audio packet asks for it again
+on the control channel (0xd5: the first sequence number missed and how
+many). The RAOP sink logged those requests and dropped them, so a packet
+lost on the way (often, over Wi-Fi) was a gap in the sound: a KEF LSX II
+cut out for a moment a few times a film, sometimes several times in a row.
+Keep the last 512 packets sent (about 4 s, more than the receiver's
+latency) and resend those asked for, as AirPlay senders do: each packet
+as it was sent, after a header of 0x80 0xd6 and a sequence number of 1.
+The data loop keeps them without waiting for the lock the main loop takes
+to resend them.
+
+--- a/src/modules/module-raop-sink.c
++++ b/src/modules/module-raop-sink.c
+@@ -16,6 +16,7 @@
+ #include <signal.h>
+ #include <limits.h>
+ #include <math.h>
++#include <pthread.h>
+ #include <arpa/inet.h>
+ #include <netinet/in.h>
+ 
+@@ -154,6 +155,11 @@
+ #define RAOP_LATENCY_MS		250
+ #define DEFAULT_LATENCY_MS	1500
+ 
++/* Audio packets kept for resending when the receiver asks for them: a
++ * power of two (it divides the 16-bit sequence numbers), and at 352 frames
++ * a packet, about 4 s, more than a receiver's latency */
++#define RESEND_PACKETS		512
++
+ #define MAX_CHANNELS		SPA_AUDIO_MAX_CHANNELS
+ #define VOLUME_MAX		0.0
+ #define VOLUME_MIN		-30.0
+@@ -262,6 +268,16 @@
+ 	uint32_t ssrc;
+ 	uint32_t sync;
+ 	uint32_t sync_period;
++
++	/* The last RESEND_PACKETS audio packets sent over UDP, as sent, each
++	 * in a slot of resend_size bytes: written on the data loop, read on
++	 * the main loop, which resends those the receiver asks for. A slot
++	 * holds a packet when its length is not 0. */
++	pthread_mutex_t resend_lock;
++	uint8_t *resend_buf;
++	size_t resend_size;
++	uint16_t resend_seq[RESEND_PACKETS];
++	uint16_t resend_len[RESEND_PACKETS];
+ 	unsigned int connected:1;
+ 	unsigned int ready:1;
+ 	unsigned int recording:1;
+@@ -443,6 +459,75 @@
+ 	return n;
+ }
+ 
++/* Keeps a copy of an audio packet sent, for resend_packets. Called on the
++ * data loop, so it never waits for the lock: a packet that arrives while
++ * a resend holds it isn't kept. */
++static void keep_packet(struct impl *impl, const struct rtp_header *header,
++		const void *payload, size_t len)
++{
++	uint16_t seq = ntohs(header->sequence_number);
++	uint32_t idx = seq % RESEND_PACKETS;
++
++	if (impl->resend_buf == NULL || 12 + len > impl->resend_size)
++		return;
++	if (pthread_mutex_trylock(&impl->resend_lock) != 0)
++		return;
++	memcpy(impl->resend_buf + idx * impl->resend_size, header, 12);
++	memcpy(impl->resend_buf + idx * impl->resend_size + 12, payload, len);
++	impl->resend_seq[idx] = seq;
++	impl->resend_len[idx] = 12 + len;
++	pthread_mutex_unlock(&impl->resend_lock);
++}
++
++/* Forgets the packets kept, so that a new session doesn't resend the last
++ * one's that had the same sequence numbers. */
++static void clear_packets(struct impl *impl)
++{
++	pthread_mutex_lock(&impl->resend_lock);
++	memset(impl->resend_len, 0, sizeof(impl->resend_len));
++	pthread_mutex_unlock(&impl->resend_lock);
++}
++
++/* Resends the packets the receiver asks for (from seq, num of them), those
++ * still kept, on the control channel: each is the packet as it was sent,
++ * after a header of its own (0x80 0xd6, and a sequence number of 1). */
++static void resend_packets(struct impl *impl, uint16_t seq, uint16_t num)
++{
++	uint8_t pkt[4 + impl->resend_size];
++	uint16_t i, sent = 0;
++
++	if (impl->resend_buf == NULL || impl->control_fd < 0)
++		return;
++	num = SPA_MIN(num, RESEND_PACKETS);
++
++	pkt[0] = 0x80;
++	pkt[1] = 0xd6;
++	pkt[2] = 0x00;
++	pkt[3] = 0x01;
++
++	for (i = 0; i < num; i++) {
++		uint16_t s = seq + i;
++		uint32_t idx = s % RESEND_PACKETS;
++		size_t len = 0;
++
++		pthread_mutex_lock(&impl->resend_lock);
++		if (impl->resend_len[idx] != 0 && impl->resend_seq[idx] == s) {
++			len = impl->resend_len[idx];
++			memcpy(pkt + 4, impl->resend_buf + idx * impl->resend_size, len);
++		}
++		pthread_mutex_unlock(&impl->resend_lock);
++
++		if (len == 0)
++			continue;
++		if (send(impl->control_fd, pkt, 4 + len, MSG_NOSIGNAL) < 0) {
++			pw_log_warn("error resending packet %u: %m", s);
++			break;
++		}
++		sent++;
++	}
++	pw_log_info("retransmit request seq:%u num:%u: resent %u", seq, num, sent);
++}
++
+ static void stream_send_packet(void *data, struct iovec *iov, size_t iovlen)
+ {
+ 	struct impl *impl = data;
+@@ -504,6 +589,9 @@
+ 	pw_log_debug("raop sending %zu", out_vec[0].iov_len + out_vec[1].iov_len + out_vec[2].iov_len);
+ 
+ 	send_packet(impl->server_fd, &msg);
++
++	if (impl->protocol == PROTO_UDP)
++		keep_packet(impl, header, out, len);
+ }
+ 
+ static int create_udp_socket(struct impl *impl, uint16_t *port)
+@@ -684,8 +772,8 @@
+ 
+ 		switch (hdr >> 16 & 0xff) {
+ 		case 0xd5:
+-			pw_log_debug("retransmit request seq:%u num:%u", seq, num);
+ 			/* retransmit request */
++			resend_packets(impl, seq, num);
+ 			break;
+ 		}
+ 	}
+@@ -880,6 +968,7 @@
+ 
+ 	rtp_stream_set_first(impl->stream);
+ 
++	clear_packets(impl);
+ 	impl->sync = 0;
+ 	impl->recording = true;
+ 
+@@ -1710,6 +1799,8 @@
+ 	pw_properties_free(impl->stream_props);
+ 	pw_properties_free(impl->props);
+ 	free(impl->password);
++	free(impl->resend_buf);
++	pthread_mutex_destroy(&impl->resend_lock);
+ 	free(impl);
+ }
+ 
+@@ -1749,6 +1840,8 @@
+ 	if (impl == NULL)
+ 		return -errno;
+ 
++	pthread_mutex_init(&impl->resend_lock, NULL);
++
+ 	pw_log_debug("module %p: new %s", impl, args);
+ 	impl->server_fd = -1;
+ 	impl->control_fd = -1;
+@@ -1913,6 +2006,18 @@
+ 
+ 	impl->mtu = pw_properties_get_uint32(impl->props, "net.mtu", 1448);
+ 	impl->sync_period = impl->rate / (impl->mtu / impl->stride);
++
++	if (impl->protocol == PROTO_UDP) {
++		/* an RTP header and the largest payload stream_send_packet sends */
++		impl->resend_size = 12 + 8 + impl->mtu;
++		impl->resend_buf = calloc(RESEND_PACKETS, impl->resend_size);
++		if (impl->resend_buf == NULL) {
++			res = -errno;
++			pw_log_error("can't allocate resend buffer: %m");
++			goto error;
++		}
++	}
++
+ 	impl->core = pw_context_get_object(impl->context, PW_TYPE_INTERFACE_Core);
+ 	if (impl->core == NULL) {
+ 		str = pw_properties_get(props, PW_KEY_REMOTE_NAME);
