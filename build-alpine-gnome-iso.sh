@@ -530,7 +530,7 @@ builder_main() {
 	local name file repodir=/work/packages/cervino/$ARCH
 	local patched="mutter showtime dnsmasq libsoup3 pipewire"
 	local replaces="mutter dnsmasq libsoup3 pipewire"
-	local extra="tui-torrent bapk qstop bijiben rpi-keyboard-config tomesole spotatui"
+	local extra="tui-torrent bapk qstop rpi-keyboard-config tomesole spotatui"
 	extra+=" mullvad-containers pam-cryptsetup-keyring"
 	local -A pkgfiles alpinever
 	if [[ $TARGET == rpi ]]; then

@@ -146,12 +146,6 @@ The update repo also has packages that Alpine lacks, built from
   GNOME's quick settings menu in the terminal: volume, microphone and
   brightness, Wi-Fi, Bluetooth, VPN and the other toggles, and lock, log
   out, suspend, restart and power off. `doas apk add qstop` adds it.
-- `bijiben`, GNOME Notes 41.1 from
-  [a fork](https://gitlab.gnome.org/MartinRixham/bijiben), ported to
-  GTK 4 and libadwaita, so unlike the Flathub app (GNOME's 40.2 release,
-  GTK 3) it follows GNOME's dark style. Back up your notes before
-  pointing it at the same Nextcloud account as another version.
-  `doas apk add bijiben` adds it.
 - `rpi-keyboard-config`
   ([Raspberry Pi's](https://github.com/raspberrypi/rpi-keyboard-config)),
   which sets the keymaps and RGB lighting of the Raspberry Pi 500 and
@@ -254,7 +248,7 @@ the Actions tab and choose an Alpine branch there. Pushing a `v*` tag also publi
 as a GitHub release, and the packages built for them (`cervino-desktop`,
 `cervino-vlc`, `cervino-gstreamer`, `cervino-terminal`, `cervino-upnp`,
 `mutter`, `dnsmasq`, `libsoup3`, `pipewire`, `tui-torrent`, `bapk`, `qstop`,
-`bijiben`, `rpi-keyboard-config`, `tomesole`, `spotatui`,
+`rpi-keyboard-config`, `tomesole`, `spotatui`,
 `mullvad-containers`, `pam-cryptsetup-keyring`, and the Pi's
 `wpa_supplicant`, `bluez`, `mesa`, `firefox`, `rpi-keyboard-fw-update` and
 `cervino-kernel`) to the update repos (see [Updates](#updates)).
@@ -819,7 +813,7 @@ a custom profile (`gnomelive`) that extends `profile_standard`:
      libsoup's upstream fix that keeps media shared with Media Sharing
      from stopping after a second;
    - for every target, the packages in [`extra/`](extra), which Alpine
-     lacks (`tui-torrent`, `bapk`, `qstop`, `bijiben`,
+     lacks (`tui-torrent`, `bapk`, `qstop`,
      `rpi-keyboard-config`, `tomesole`, `spotatui`,
      `mullvad-containers`, `pam-cryptsetup-keyring`, and for the Pi only
      `rpi-keyboard-fw-update`),

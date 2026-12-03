@@ -82,7 +82,6 @@ jobs:
           - tui-torrent
           - bapk
           - qstop
-          - bijiben
           - rpi-keyboard-config
           - tomesole
           - spotatui
