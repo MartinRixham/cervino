@@ -1,0 +1,18 @@
+#!/bin/sh
+# doas-retry COMMAND [ARG...]: runs COMMAND as root with doas, as the app
+# grid's launchers that open a terminal do ("Update Alpine Linux", and the
+# live image's "Install Alpine Linux"). doas asks for the password only
+# once, so a mistyped one would leave nothing to do but close the window;
+# this asks up to three times first, with doas true. The wheel group's
+# doas rule has persist, so the doas that runs COMMAND then does not ask
+# again (it does where the rule has none, and lets it through where it has
+# nopass). doas's exit status can't tell a wrong password from COMMAND
+# failing, hence the separate doas true.
+
+tries=0
+until doas true; do
+	tries=$((tries + 1))
+	[ "$tries" -lt 3 ] || exit 1
+	echo "Try again."
+done
+exec doas "$@"

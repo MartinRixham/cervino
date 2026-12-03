@@ -728,6 +728,8 @@ EOF
 	makefile root:root 0755 "$pkgdir"/usr/sbin/update-alpine < "$startdir"/update-alpine
 	makefile root:root 0644 "$pkgdir"/usr/share/bash-completion/completions/update-alpine \
 		< "$startdir"/update-alpine.bash
+	# Asks for the password again after a wrong one (see doas-retry).
+	makefile root:root 0755 "$pkgdir"/usr/libexec/cervino/doas-retry < "$startdir"/doas-retry
 	# GLib's fallback terminal list has no GNOME Console, so Terminal=true
 	# would not work; kgx is run directly. The window stays open so the last
 	# messages can be read.
@@ -736,7 +738,7 @@ EOF
 Type=Application
 Name=Update Alpine Linux
 Comment=Install package updates and newer Alpine Linux releases
-Exec=kgx -T "Update Alpine Linux" -- sh -c "doas /usr/sbin/update-alpine; echo; printf 'Press Enter to close. '; read -r _"
+Exec=kgx -T "Update Alpine Linux" -- sh -c "/usr/libexec/cervino/doas-retry /usr/sbin/update-alpine; echo; printf 'Press Enter to close. '; read -r _"
 Icon=software-update-available
 Categories=System;
 EOF

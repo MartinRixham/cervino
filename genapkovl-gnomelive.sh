@@ -114,7 +114,7 @@ makefile root:root 0644 "$tmp"/usr/local/share/applications/alpine-install.deskt
 Type=Application
 Name=Install Alpine Linux
 Comment=Install this system to disk with setup-alpine
-Exec=kgx -T "Install Alpine Linux" -- sh -c "doas /usr/local/sbin/setup-alpine; echo; printf 'Press Enter to close. '; read -r _"
+Exec=kgx -T "Install Alpine Linux" -- sh -c "/usr/libexec/cervino/doas-retry /usr/local/sbin/setup-alpine; echo; printf 'Press Enter to close. '; read -r _"
 Icon=system-software-install
 Categories=System;
 EOF

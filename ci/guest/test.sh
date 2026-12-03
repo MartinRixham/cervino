@@ -144,7 +144,7 @@ t_update_launcher() {
 			imports.system.exit(1);
 		print(a.get_executable());" < /dev/null 2>/dev/null) ||
 		{ fail "$desc" "update-alpine.desktop is missing or hidden"; return 1; }
-	for c in "$exe" doas /usr/sbin/update-alpine; do
+	for c in "$exe" doas /usr/libexec/cervino/doas-retry /usr/sbin/update-alpine; do
 		command -v "$c" > /dev/null || {
 			fail "$desc" "the launcher needs $c, which is not installed"
 			return 1
