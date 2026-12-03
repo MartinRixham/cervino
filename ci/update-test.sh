@@ -361,15 +361,18 @@ host_main() {
 		if command -v podman > /dev/null; then runtime=podman; else runtime=docker; fi
 	fi
 
+	# shellcheck source=ci/alpine-image.sh
+	. "$(dirname "$(realpath "$0")")"/alpine-image.sh
 	total=0
 	# in_alpine RELEASE MODE: runs this script in an alpine:RELEASE container.
 	in_alpine() {
 		echo "== Alpine $1 =="
 		rc=0
+		image=$(alpine_image "$runtime" "$1") || die "could not pull Alpine's $1 image"
 		"$runtime" run --rm --security-opt label=disable \
 			-v "$(realpath "$0")":/update-test.sh:ro -v "$pkg":/cervino-desktop.apk:ro \
-			"docker.io/library/alpine:$1" \
-			sh /update-test.sh --in-container "$2" /cervino-desktop.apk ||
+			"$image" \
+			sh -c "$(alpine_upgrade "$1") && exec sh /update-test.sh --in-container $2 /cervino-desktop.apk" ||
 			rc=$?
 		total=$((total + rc))
 		echo

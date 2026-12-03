@@ -32,6 +32,8 @@ keep=5
 download=https://github.com/$GH_REPO/releases/download
 
 die() { echo "::error::$*" >&2; exit 1; }
+# shellcheck source=ci/alpine-image.sh
+. "$(dirname "$(realpath "$0")")"/alpine-image.sh
 
 site=$(mktemp -d)
 work=$(mktemp -d)
@@ -171,11 +173,16 @@ for repo in "${!repos[@]}"; do
 	# directory of the arch its index records.
 	pkgs=()
 	for apk in "$dir"/*.apk; do pkgs+=("/pkgs/${apk##*/}"); done
+	#
+	# Without Docker Hub's image of the branch yet, the release before's: it
+	# has the same apk-tools (3.0.11 in 3.24 and 3.25), and the container
+	# isn't root to upgrade.
+	image=$(alpine_image docker "${branch#v}") || die "could not pull Alpine's image"
 	# shellcheck disable=SC2016 # mkndx fills in ${name} and ${version}
 	docker run --rm --user "$(id -u):$(id -g)" \
 		-v "$dir:/pkgs:ro" -v "$pages:/out" -v "$key:/key/${key##*/}:ro" \
 		-v "$keys/$pubkey:/etc/apk/keys/$pubkey:ro" \
-		"docker.io/library/alpine:${branch#v}" \
+		"$image" \
 		apk mkndx --quiet --sign-key "/key/${key##*/}" \
 		--description "cervino ${prefix:+$prefix }$branch" \
 		--pkgname-spec "$download/$tag/"'${name}-${version}.apk' \

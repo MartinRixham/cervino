@@ -139,7 +139,12 @@ host_main() {
 	#
 	# Pull even with the tag cached: it moves to each point release (but
 	# see container_main's upgrade).
-	"$runtime" run --rm --pull=always \
+	local image
+	# shellcheck source=ci/alpine-image.sh
+	. "$here"/ci/alpine-image.sh
+	image=$(alpine_image "$runtime" "${ALPINE_BRANCH#v}" "linux/$platform") ||
+		die "could not pull Alpine's image"
+	"$runtime" run --rm \
 		--platform "linux/$platform" \
 		--security-opt label=disable \
 		-v "$(realpath "$0")":/build.sh:ro \
@@ -174,8 +179,9 @@ host_main() {
 		-e CACHE_ONLY="$CACHE_ONLY" \
 		"${keyopts[@]}" \
 		"${cacheopts[@]}" \
-		"docker.io/library/alpine:${ALPINE_BRANCH#v}" \
-		sh -c 'apk add --quiet bash && exec bash /build.sh --in-container'
+		"$image" \
+		sh -c "$(alpine_upgrade "${ALPINE_BRANCH#v}") && apk add --quiet bash &&
+			exec bash /build.sh --in-container"
 
 	if [[ -n $ONLY ]]; then
 		echo ">>> Done: $ONLY in $CACHEDIR"

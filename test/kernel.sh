@@ -100,7 +100,9 @@ host_main() {
 	[[ $ALPINE_BRANCH =~ ^v[0-9]+\.[0-9]+$ ]] || die "set ALPINE_BRANCH (v3.24, ...)"
 	[[ $(uname -m) == aarch64 ]] || die "run it on an arm64 machine (with no REPO_DIR, a Pi 5)"
 	command -v "$runtime" >/dev/null || die "need $runtime"
-	image=docker.io/library/alpine:${ALPINE_BRANCH#v}
+	# shellcheck source=ci/alpine-image.sh
+	. "$here"/ci/alpine-image.sh
+	image=$(alpine_image "$runtime" "${ALPINE_BRANCH#v}") || die "could not pull Alpine's image"
 
 	# The pre-install script, which only reads, on this machine: it must
 	# accept a Pi 5 or 500.
@@ -177,9 +179,10 @@ host_main() {
 phase() {
 	local name=$1 rc=0
 	shift
-	"$runtime" run --rm --pull=always --security-opt label=disable -v "$here":/src:ro \
+	"$runtime" run --rm --security-opt label=disable -v "$here":/src:ro \
 		-e ALPINE_BRANCH="$ALPINE_BRANCH" -e MIRROR="$MIRROR" "$@" \
-		"$image" sh -c "apk add --quiet bash && exec bash /src/test/kernel.sh $name" ||
+		"$image" sh -c "$(alpine_upgrade "${ALPINE_BRANCH#v}") && apk add --quiet bash &&
+			exec bash /src/test/kernel.sh $name" ||
 		rc=$?
 	((rc != 125)) || die "$runtime could not run the container"
 	failed=$((failed + rc))
