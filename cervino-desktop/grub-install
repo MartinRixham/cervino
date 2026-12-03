@@ -1,0 +1,140 @@
+#!/bin/sh
+# grub-install: installs GRUB's boot code again, as Alpine's setup-disk
+# installed it on a sys install, so that it matches the GRUB modules in
+# /boot/grub. A GRUB upgrade replaces the modules but not the boot code; the
+# old boot code then fails to load the new modules (Alpine 3.25's GRUB 2.16:
+# "symbol 'grub_user_error' not found") and the system does not start.
+# cervino-desktop's trigger runs it when a package changes /usr/lib/grub (at
+# the end of apk's transaction, when grub, grub-efi and grub-bios are all
+# upgraded), as does update-alpine after an upgrade to a newer release.
+#
+# - UEFI: setup-disk ran grub-install into EFI/alpine on the EFI system
+#   partition (the first of /efi, /boot/efi and /boot that is FAT) and copied
+#   the loader to the fallback EFI/boot/boot<arch>.efi, which firmware
+#   without a boot entry for it starts. Both are done again, the fallback
+#   only if it is GRUB's (it may be another system's). If grub-install cannot
+#   make a directory on the partition, as when it is mounted with
+#   iocharset=utf8, the partition's line in /etc/fstab gets
+#   iocharset=ascii,utf8 (the old fstab kept as /etc/fstab.cervino-grub), it
+#   is mounted again and grub-install run again (Alpine 3.25's release notes).
+# - BIOS: grub-install --target=i386-pc on each disk under /boot (several in
+#   a RAID).
+# Does nothing on a system that does not boot with GRUB (atomic installs, the
+# Pi, syslinux), so it runs on every system. CERVINO_MOUNTS, CERVINO_FSTAB
+# and CERVINO_SYS (for ci/update-test.sh) stand in for /proc/mounts,
+# /etc/fstab and /sys.
+
+set -u
+mounts=${CERVINO_MOUNTS:-/proc/mounts}
+fstab=${CERVINO_FSTAB:-/etc/fstab}
+sys=${CERVINO_SYS:-/sys}
+failed=0
+
+say() {
+	echo "cervino-desktop: $*" >&2
+}
+
+# fstype MOUNTPOINT: the file system type MOUNTPOINT is mounted with.
+fstype() {
+	awk -v mp="$1" '$2 == mp { t = $3 } END { print t }' "$mounts"
+}
+
+# source_of MOUNTPOINT: the device mounted there.
+source_of() {
+	awk -v mp="$1" '$2 == mp { s = $1 } END { print s }' "$mounts"
+}
+
+# disks NAME: the whole disks under block device NAME (sda2 -> sda; a
+# dm-crypt, LVM or RAID device -> the disks under it).
+disks() {
+	local s="$sys"/class/block/"$1" slave found=
+	for slave in "$s"/slaves/*; do
+		[ -e "$slave" ] || continue
+		found=1
+		disks "${slave##*/}"
+	done
+	[ -z "$found" ] || return 0
+	if [ -f "$s"/partition ]; then
+		s=$(readlink -f "$s"/..)
+	fi
+	echo /dev/"${s##*/}"
+}
+
+# grub_efi ESP TARGET: grub-install for UEFI, as setup-disk ran it. Prints
+# its output.
+grub_efi() {
+	grub-install --target="$2" --efi-directory="$1" --bootloader-id=alpine \
+		--boot-directory=/boot --no-nvram 2>&1
+}
+
+# fix_iocharset MOUNTPOINT: gives MOUNTPOINT's line in fstab
+# iocharset=ascii,utf8 in place of iocharset=utf8, and mounts it again.
+fix_iocharset() {
+	awk -v mp="$1" '$2 == mp && !/^[ \t]*#/ && /(^|[ \t,])iocharset=utf8([ \t,]|$)/ { f = 1 }
+		END { exit !f }' "$fstab" || return 1
+	say "mounting $1 with iocharset=ascii,utf8 (see /etc/fstab; the old one is /etc/fstab.cervino-grub)"
+	cp -p "$fstab" "$fstab".cervino-grub || return 1
+	awk -v mp="$1" '$2 == mp && !/^[ \t]*#/ {
+		n = split($4, o, ",")
+		$4 = ""
+		for (i = 1; i <= n; i++)
+			$4 = $4 (i > 1 ? "," : "") (o[i] == "iocharset=utf8" ? "iocharset=ascii,utf8" : o[i])
+	} { print }' "$fstab".cervino-grub > "$fstab".new &&
+		mv "$fstab".new "$fstab" || return 1
+	umount "$1" && mount "$1"
+}
+
+case $(uname -m) in
+x86_64) target=x86_64-efi fwa=x64 ;;
+aarch64) target=arm64-efi fwa=aa64 ;;
+*) target= fwa= ;;
+esac
+
+# UEFI
+esp=
+for dir in /efi /boot/efi /boot; do
+	case $(fstype "$dir") in vfat|fat|msdos) esp=$dir; break ;; esac
+done
+if [ -n "$target" ] && [ -n "$esp" ] && [ -d /usr/lib/grub/"$target" ] &&
+	[ -f "$esp"/EFI/alpine/grub"$fwa".efi ]; then
+	say "installing GRUB on $esp"
+	if ! out=$(grub_efi "$esp" "$target"); then
+		if printf '%s\n' "$out" | grep -q 'failed to make directory' &&
+			fix_iocharset "$esp"; then
+			out=$(grub_efi "$esp" "$target") || failed=1
+		else
+			failed=1
+		fi
+	fi
+	[ "$failed" = 0 ] || printf '%s\n' "$out" >&2
+	# The fallback loader, in EFI/boot or EFI/BOOT (FAT ignores case, but
+	# with iocharset=utf8 Linux does not).
+	if [ "$failed" = 0 ]; then
+		for f in "$esp"/EFI/*/*; do
+			case $(echo "${f#"$esp"/EFI/}" | tr '[:upper:]' '[:lower:]') in
+			boot/boot"$fwa".efi) ;;
+			*) continue ;;
+			esac
+			grep -aqE 'grub-2\.[0-9]+' "$f" || continue
+			say "updating the fallback loader ${f#"$esp"/}"
+			cp "$esp"/EFI/alpine/grub"$fwa".efi "$f" || failed=1
+		done
+	fi
+fi
+
+# BIOS
+if [ -d /usr/lib/grub/i386-pc ] && [ -f /boot/grub/i386-pc/core.img ]; then
+	dev=$(source_of /boot)
+	[ -n "$dev" ] || dev=$(source_of /)
+	real=$(readlink -f "$dev" 2>/dev/null) && [ -n "$real" ] && dev=$real
+	for disk in $(disks "${dev##*/}"); do
+		say "installing GRUB on $disk"
+		grub-install --boot-directory=/boot --target=i386-pc "$disk" || failed=1
+	done
+fi
+
+if [ "$failed" != 0 ]; then
+	say "GRUB could not be installed again: the system may not start."
+	say "Fix the problem above, then run /usr/libexec/cervino/grub-install."
+fi
+exit "$failed"

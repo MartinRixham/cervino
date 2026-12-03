@@ -42,7 +42,7 @@ install="$pkgname.post-install"
 # left out of a system installed on real hardware, as the SPICE guest agent
 # is (see live/setup-disk).
 subpackages="$pkgname-vm"
-triggers="$pkgname.trigger=/etc/apparmor.d:/etc/apparmor.d/*:/boot:/etc/mkinitfs/features.d"
+triggers="$pkgname.trigger=/etc/apparmor.d:/etc/apparmor.d/*:/boot:/etc/mkinitfs/features.d:/usr/lib/grub/*"
 # abuild would make the package provide a cmd: for each of its commands,
 # and cmd:apk, for the apk wrapper, conflicts with apk-tools' own; so no
 # tracing, and the /bin/sh the install scripts need is listed by hand.
@@ -726,6 +726,18 @@ EOF
 	# "Update Alpine Linux" in the app grid, and update-alpine in root's
 	# shell (README.md, Updates), with its bash completion.
 	makefile root:root 0755 "$pkgdir"/usr/sbin/update-alpine < "$startdir"/update-alpine
+	# GRUB's boot code installed again when GRUB changes (see grub-install),
+	# by the trigger, once apk has upgraded all of GRUB's packages. GRUB's
+	# own post-upgrade script runs /etc/grub-autoinstall, if there is one,
+	# in place of telling the user to run grub-install: it runs before
+	# grub-efi and grub-bios have their new modules, so this one only says
+	# where it is done.
+	makefile root:root 0755 "$pkgdir"/usr/libexec/cervino/grub-install < "$startdir"/grub-install
+	makefile root:root 0644 "$pkgdir"/etc/grub-autoinstall <<'EOF'
+# Sourced by GRUB's post-upgrade script. cervino-desktop's trigger installs
+# GRUB again (/usr/libexec/cervino/grub-install) at the end of the upgrade.
+:
+EOF
 	makefile root:root 0644 "$pkgdir"/usr/share/bash-completion/completions/update-alpine \
 		< "$startdir"/update-alpine.bash
 	# Asks for the password again after a wrong one (see doas-retry).

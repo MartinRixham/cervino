@@ -11,7 +11,10 @@
 #   that repo: while the repo has no packages for the newer release, it
 #   offers nothing and changes nothing; once it has, it offers the newer
 #   release, and turning that down changes nothing; then, accepted, it
-#   upgrades the system to it, cervino-desktop and cervino.list included.
+#   upgrades the system to it, cervino-desktop and cervino.list included,
+#   and installs GRUB again;
+# - cervino-desktop's grub-install (which installs GRUB again), against
+#   stand-ins for the EFI system partition, fstab and /sys.
 # The stand-in holds only cervino.list, so this doesn't install GNOME.
 # Prints results as test/features.sh does and exits with the number of
 # failed tests.
@@ -164,13 +167,149 @@ $(cat "$repos")"; return 1; }
 			"cervino-desktop not upgraded to v$new's: $(apk list --installed cervino-desktop 2>&1)"
 		return 1
 	}
+	[ -e /grub-install-ran ] ||
+		{ fail "$desc" "it did not install GRUB again ($grub)"; return 1; }
 	left=$(left_to_upgrade)
 	[ -z "$left" ] || { fail "$desc" "packages left to upgrade:
 $left"; return 1; }
 	pass "$desc"
 }
 
-# in_container current|older PACKAGE
+# The GRUB reinstall (cervino-desktop's grub-install), run against a stand-in
+# EFI system partition, fstab and /sys, with stand-ins for grub-install
+# (which logs its arguments and writes a GRUB 2.16 loader), mount and
+# umount, which log theirs.
+grub=/usr/libexec/cervino/grub-install
+g=/grub-test
+case $(uname -m) in
+x86_64) gtarget=x86_64-efi gfwa=x64 ;;
+aarch64) gtarget=arm64-efi gfwa=aa64 ;;
+esac
+
+# grub_setup: an empty stand-in system; grub_run: runs grub-install in it,
+# into $out and $rc, with $g/log what the stand-ins were run with.
+grub_setup() {
+	# In a throwaway container: its /boot and GRUB modules are the stand-ins.
+	# shellcheck disable=SC2114
+	rm -rf "$g" /boot /usr/lib/grub
+	mkdir -p "$g"/bin "$g"/sys/class/block /boot /usr/lib/grub
+	: > "$g"/mounts
+	: > "$g"/fstab
+	: > "$g"/log
+	cat > "$g"/bin/grub-install <<-'EOF'
+	#!/bin/sh
+	echo "grub-install $*" >> /grub-test/log
+	[ ! -e /grub-test/fail ] || { echo "grub-install: error: $(cat /grub-test/fail)" >&2; exit 1; }
+	for a; do case $a in --efi-directory=*) esp=${a#*=} ;; esac; done
+	if [ -n "${esp:-}" ]; then
+		if grep -q 'iocharset=utf8' /grub-test/fstab; then
+			echo "grub-install: error: failed to make directory: $esp/EFI/alpine" >&2
+			exit 1
+		fi
+		echo grub-2.16 > "$esp"/EFI/alpine/grub$GFWA.efi
+	fi
+	EOF
+	printf '#!/bin/sh\necho "%s $*" >> /grub-test/log\n' mount > "$g"/bin/mount
+	printf '#!/bin/sh\necho "%s $*" >> /grub-test/log\n' umount > "$g"/bin/umount
+	chmod +x "$g"/bin/*
+}
+grub_run() {
+	rc=0
+	out=$(PATH="$g/bin:$PATH" GFWA=$gfwa CERVINO_MOUNTS="$g"/mounts \
+		CERVINO_FSTAB="$g"/fstab CERVINO_SYS="$g"/sys "$grub" 2>&1) || rc=$?
+}
+grub_fail() {
+	fail "$1" "$2; grub-install exited with $rc:
+$(printf '%s\n' "$out" | tail -n 8)
+It ran: $(cat "$g"/log)"
+}
+
+# A UEFI sys install, its ESP at /boot/efi mounted with iocharset=utf8 and a
+# GRUB 2.14 fallback loader in EFI/BOOT, next to another system's.
+t_grub_efi() {
+	desc="grub-install installs GRUB again on a UEFI system, fixing iocharset=utf8"
+	grub_setup
+	mkdir -p /usr/lib/grub/"$gtarget" /boot/efi/EFI/alpine /boot/efi/EFI/BOOT /boot/efi/EFI/other
+	echo grub-2.14 > /boot/efi/EFI/alpine/grub"$gfwa".efi
+	echo grub-2.14 > /boot/efi/EFI/BOOT/BOOT"$(echo "$gfwa" | tr '[:lower:]' '[:upper:]')".EFI
+	echo windows > /boot/efi/EFI/other/boot"$gfwa".efi
+	echo '/dev/vda1 /boot/efi vfat rw,relatime,iocharset=utf8 0 0' > "$g"/mounts
+	printf '%s\n' 'UUID=1234-ABCD	/	ext4	rw,relatime 0 1' \
+		'UUID=ABCD-1234	/boot/efi	vfat	rw,relatime,fmask=0022,iocharset=utf8,errors=remount-ro 0 2' \
+		> "$g"/fstab
+	cp "$g"/fstab "$g"/fstab.orig
+	grub_run
+	[ "$rc" = 0 ] || { grub_fail "$desc" "it failed"; return 1; }
+	[ "$(grep -c "^grub-install --target=$gtarget --efi-directory=/boot/efi --bootloader-id=alpine --boot-directory=/boot --no-nvram\$" "$g"/log)" = 2 ] ||
+		{ grub_fail "$desc" "it did not run grub-install for $gtarget twice (before and after the fix)"; return 1; }
+	grep -q '^umount /boot/efi$' "$g"/log && grep -q '^mount /boot/efi$' "$g"/log ||
+		{ grub_fail "$desc" "it did not mount /boot/efi again"; return 1; }
+	grep -q '^UUID=ABCD-1234 /boot/efi vfat rw,relatime,fmask=0022,iocharset=ascii,utf8,errors=remount-ro 0 2$' "$g"/fstab &&
+		grep -q '^UUID=1234-ABCD	/	ext4	rw,relatime 0 1$' "$g"/fstab ||
+		{ grub_fail "$desc" "fstab not fixed as it should be:
+$(cat "$g"/fstab)"; return 1; }
+	cmp -s "$g"/fstab.orig "$g"/fstab.cervino-grub ||
+		{ grub_fail "$desc" "the old fstab was not kept"; return 1; }
+	grep -q grub-2.16 /boot/efi/EFI/BOOT/BOOT"$(echo "$gfwa" | tr '[:lower:]' '[:upper:]')".EFI ||
+		{ grub_fail "$desc" "the GRUB fallback loader was not updated"; return 1; }
+	grep -q windows /boot/efi/EFI/other/boot"$gfwa".efi ||
+		{ grub_fail "$desc" "another system's loader was changed"; return 1; }
+	pass "$desc"
+}
+
+# A BIOS sys install on a RAID 1 of two disks' second partitions.
+t_grub_bios() {
+	desc="grub-install installs GRUB again on each disk of a BIOS system"
+	grub_setup
+	mkdir -p /usr/lib/grub/i386-pc /boot/grub/i386-pc
+	: > /boot/grub/i386-pc/core.img
+	echo '/dev/md0 / ext4 rw,relatime 0 0' > "$g"/mounts
+	b=$g/sys/devices/block
+	mkdir -p "$b"/sda/sda2 "$b"/sdb/sdb2 "$b"/md0/slaves
+	: > "$b"/sda/sda2/partition
+	: > "$b"/sdb/sdb2/partition
+	for p in sda/sda2 sdb/sdb2 md0; do ln -s "$b"/$p "$g"/sys/class/block/"${p##*/}"; done
+	ln -s "$b"/sda/sda2 "$b"/md0/slaves/sda2
+	ln -s "$b"/sdb/sdb2 "$b"/md0/slaves/sdb2
+	grub_run
+	[ "$rc" = 0 ] || { grub_fail "$desc" "it failed"; return 1; }
+	[ "$(cat "$g"/log)" = "grub-install --boot-directory=/boot --target=i386-pc /dev/sda
+grub-install --boot-directory=/boot --target=i386-pc /dev/sdb" ] ||
+		{ grub_fail "$desc" "it did not install GRUB on /dev/sda and /dev/sdb"; return 1; }
+	pass "$desc"
+}
+
+# No GRUB (an atomic install: a FAT /boot/efi, no GRUB modules or loader).
+t_grub_none() {
+	desc="grub-install does nothing on a system without GRUB"
+	grub_setup
+	mkdir -p /boot/efi/EFI/Linux
+	echo '/dev/vda1 /boot/efi vfat rw 0 0' > "$g"/mounts
+	grub_run
+	[ "$rc" = 0 ] && [ ! -s "$g"/log ] && [ -z "$out" ] ||
+		{ grub_fail "$desc" "it did something"; return 1; }
+	pass "$desc"
+}
+
+# grub-install failing for another reason: an error, and fstab left alone.
+t_grub_error() {
+	desc="grub-install reports a failure it cannot fix"
+	grub_setup
+	mkdir -p /usr/lib/grub/"$gtarget" /boot/efi/EFI/alpine
+	echo grub-2.14 > /boot/efi/EFI/alpine/grub"$gfwa".efi
+	echo '/dev/vda1 /boot/efi vfat rw 0 0' > "$g"/mounts
+	echo 'UUID=ABCD-1234 /boot/efi vfat rw 0 2' > "$g"/fstab
+	echo 'disk full' > "$g"/fail
+	grub_run
+	[ "$rc" != 0 ] || { grub_fail "$desc" "it did not fail"; return 1; }
+	printf '%s\n' "$out" | grep -q 'disk full' &&
+		printf '%s\n' "$out" | grep -q 'the system may not start' ||
+		{ grub_fail "$desc" "it did not say what failed"; return 1; }
+	[ ! -e "$g"/fstab.cervino-grub ] || { grub_fail "$desc" "it changed fstab"; return 1; }
+	pass "$desc"
+}
+
+# in_container current|older|grub PACKAGE
 in_container() {
 	tar -xzf "$2" -C / usr/sbin/update-alpine && [ -x /usr/sbin/update-alpine ] || {
 		fail "update-alpine in the package" "$2 has no executable usr/sbin/update-alpine"
@@ -184,7 +323,20 @@ in_container() {
 			fail "Stand-in cervino-desktop installed from a local repo" "setting it up failed"
 			exit 1
 		}
+		# A stand-in for the GRUB reinstall, which the upgrade must run.
+		mkdir -p "${grub%/*}"
+		printf '#!/bin/sh\n: > /grub-install-ran\n' > "$grub"
+		chmod +x "$grub"
 		t_unpublished && t_offer && t_upgrade || true ;;
+	grub)
+		tar -xzf "$2" -C / "${grub#/}" && [ -x "$grub" ] || {
+			fail "grub-install in the package" "$2 has no executable $grub"
+			exit 1
+		}
+		t_grub_efi || true
+		t_grub_bios || true
+		t_grub_none || true
+		t_grub_error || true ;;
 	esac
 	exit "$failed"
 }
@@ -224,6 +376,7 @@ host_main() {
 	}
 	release=${branch#v}
 	in_alpine "$release" current
+	in_alpine "$release" grub
 	if [ "$minor" -gt 0 ]; then
 		in_alpine "${release%.*}.$((minor - 1))" older
 	else

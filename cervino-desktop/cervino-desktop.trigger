@@ -14,12 +14,16 @@
 # a new kernel, so this builds it again for each kernel installed (here, in
 # update-alpine's chroot of a new version, which update-boot then copies to
 # the boot partition).
+# And when a package changes GRUB's modules (/usr/lib/grub/<platform>):
+# grub-install installs GRUB's boot code again to match them, on systems
+# that boot with GRUB (it does nothing on others).
 
-apparmor= boot= initramfs=
+apparmor= boot= initramfs= grub=
 for dir; do
 	case $dir in
 	/etc/apparmor.d*) apparmor=1 ;;
 	/etc/mkinitfs/features.d*) initramfs=1 ;;
+	/usr/lib/grub/*) grub=1 ;;
 	*) boot=1 ;;
 	esac
 done
@@ -41,5 +45,8 @@ if [ -n "$apparmor" ] && rc-service --quiet apparmor status >/dev/null 2>&1; the
 fi
 [ -z "$boot" ] || /usr/libexec/cervino/update-boot ||
 	echo "cervino-desktop: could not update the boot partition" >&2
+# grub-install says what failed.
+[ -z "$grub" ] || /usr/libexec/cervino/grub-install
+
 
 exit 0

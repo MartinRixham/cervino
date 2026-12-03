@@ -343,6 +343,18 @@ if [ -n "$cervino" ] && cmp -s "$R$list" "$R$list.apk-new"; then
 fi
 
 [ -z "$atomic" ] || finish
+
+# GRUB's boot code, to match its new modules. cervino-desktop's trigger does
+# it too, but the cervino-desktop the upgrade started with may have had none.
+# (Atomic installs do not boot with GRUB.)
+grub=/usr/libexec/cervino/grub-install
+if [ -x "$grub" ] && ! "$grub"; then
+	echo
+	echo "The system was upgraded to Alpine Linux ${latest#v}, but GRUB could not be"
+	echo "installed again (see above), and the system may not start. Do not restart"
+	echo "it until $grub has run without errors."
+	exit 1
+fi
 sync
 
 echo

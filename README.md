@@ -293,7 +293,9 @@ from the package just built, in Alpine containers: it has to upgrade the
 packages, and, starting from the release before with a stand-in
 `cervino-desktop` installed from a local repo, wait until that repo has
 packages for the newer release, then offer it, change nothing when that is
-turned down, and upgrade to it, `cervino.list` included, when accepted
+turned down, and upgrade to it, `cervino.list` included, when accepted,
+and install GRUB again. It also runs `cervino-desktop`'s GRUB reinstall
+against a stand-in EFI system partition, `fstab` and `/sys`
 (`ci/update-test.sh out/repo` runs it locally).
 
 ## Updates
@@ -322,6 +324,20 @@ system hides the launcher, since it runs from RAM. `doas update-alpine add
 PACKAGE...` and `doas update-alpine del PACKAGE...` add and remove packages;
 `add --upgrade` also upgrades those already installed.
 bash completes its commands, and the packages to add or remove.
+
+A standard (sys) install that boots with GRUB (Alpine's installer picks it
+on GPT disks) needs GRUB's boot code installed again when GRUB is upgraded,
+or it may not start: Alpine 3.25's GRUB 2.16 fails with the old boot code
+("symbol 'grub_user_error' not found"). `cervino-desktop` does it, as the
+installer did, whenever apk upgrades GRUB, and `update-alpine` after a
+release upgrade: on UEFI, into `EFI/alpine` on the EFI system partition and
+over GRUB's fallback loader in `EFI/boot`; with a BIOS, on each disk under
+`/boot`. If the EFI system partition is mounted with `iocharset=utf8`, on
+which `grub-install` cannot make its directories, its line in `/etc/fstab`
+is changed to `iocharset=ascii,utf8` (the old one is kept as
+`/etc/fstab.cervino-grub`) and it is mounted again. A system upgraded to
+Alpine 3.25 some other way before that `cervino-desktop` should run
+`doas /usr/libexec/cervino/grub-install` once before restarting.
 
 On an atomic install, all of that happens to a new version of the system,
 a copy of the running one, upgraded in a chroot, while the running system
