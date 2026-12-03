@@ -282,6 +282,8 @@ local_repo() {
 	rm -rf "$pkgrepo"
 	mkdir -p "$pkgrepo"/aarch64
 	cp /repo/cervino-kernel-[0-9]*.apk "$pkgrepo"/aarch64/
+	# In ~/.abuild, not ~/.config/abuild where abuild 3.25 would put it.
+	mkdir -p ~/.abuild
 	abuild-keygen -a -n -q 2>/dev/null
 	pubkey=$(echo ~/.abuild/*.pub)
 	cp "$pubkey" /etc/apk/keys/

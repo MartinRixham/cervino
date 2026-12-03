@@ -220,7 +220,9 @@ container_main() {
 	# abuild signs cervino-desktop and mkimage the ISO's apk index with the
 	# key abuild.conf names; the public key ends up in the image. Without
 	# SIGNING_KEY, a new one. (abuild-keygen -i would shell out to doas/sudo,
-	# so install the key by hand.)
+	# so install the key by hand.) Since 3.25, abuild keeps its keys in
+	# ~/.config/abuild unless ~/.abuild exists, so make that: both old and
+	# new abuild use it.
 	local privkey
 	if [[ -n ${SIGNING_KEY_NAME:-} ]]; then
 		privkey=/home/build/.abuild/$SIGNING_KEY_NAME
@@ -231,7 +233,7 @@ container_main() {
 		echo "PACKAGER_PRIVKEY=\"$privkey\"" > /home/build/.abuild/abuild.conf
 		chown -R build:build /home/build/.abuild
 	else
-		su build -s /bin/bash -c 'abuild-keygen -a -n'
+		su build -s /bin/bash -c 'mkdir -p ~/.abuild && abuild-keygen -a -n'
 		privkey=$(. /home/build/.abuild/abuild.conf && echo "$PACKAGER_PRIVKEY")
 	fi
 	cp "$privkey".pub /etc/apk/keys/
