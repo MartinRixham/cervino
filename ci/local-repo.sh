@@ -3,9 +3,10 @@
 #
 # Serves the packages of a CI build on 127.0.0.1 as an apk repository, to
 # upgrade this machine to them before a release publishes them: downloads
-# the build's repo (cervino-repo-<target>.tar, which CI puts on the
-# prerelease ci-<run id>) of workflow run RUN_ID or else the last
-# successful run of the checked out branch, and serves it until it is
+# the build's repo (cervino-repo-<target>-<run id>.tar, which CI puts on
+# the prerelease of its branch, ci-<branch> with '/' made '-') of workflow
+# run RUN_ID or else the last successful run of the checked out branch,
+# and serves it until it is
 # stopped (Ctrl-C). It needs no GitHub login, nor root:
 # it prints the commands that add the repository and its keys, upgrade,
 # and remove them again, which README.md (Upgrading to a CI build)
@@ -57,14 +58,20 @@ cd "$(dirname "$0")"/..
 repo=${REPO:-$(git remote get-url origin |
 	sed -n 's,^.*github\.com[:/]\([^/]*/[^/]*\)$,\1,p' | sed 's/\.git$//')}
 [ -n "$repo" ] || die "the remote origin is not on GitHub: set REPO"
+# The API, which needs no login for a public repository.
+api=https://api.github.com/repos/$repo/actions
 if [ -z "$run" ]; then
 	branch=$(git rev-parse --abbrev-ref HEAD)
-	# The API, which needs no login for a public repository.
-	run=$(wget -q -O - "https://api.github.com/repos/$repo/actions/workflows/$workflow/runs?branch=$branch&status=success&per_page=1" |
+	run=$(wget -q -O - "$api/workflows/$workflow/runs?branch=$branch&status=success&per_page=1" |
 		python3 -c 'import json, sys; print(*(r["id"] for r in json.load(sys.stdin)["workflow_runs"]))') ||
 		die "could not list the runs of $repo"
 	[ -n "$run" ] || die "no successful $workflow run of $branch"
+else
+	branch=$(wget -q -O - "$api/runs/$run" |
+		python3 -c 'import json, sys; print(json.load(sys.stdin)["head_branch"])') ||
+		die "could not find run $run of $repo"
 fi
+tag=ci-$(printf %s "$branch" | tr / -)
 
 work=$(mktemp -d)
 server=
@@ -76,10 +83,10 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 0' HUP INT TERM
 
-echo ">>> Downloading cervino-repo-$target from run $run"
+echo ">>> Downloading cervino-repo-$target-$run.tar from $tag"
 wget -q -O "$work"/repo.tar \
-	"https://github.com/$repo/releases/download/ci-$run/cervino-repo-$target.tar" ||
-	die "could not download cervino-repo-$target of run $run (CI keeps them for 14 days)"
+	"https://github.com/$repo/releases/download/$tag/cervino-repo-$target-$run.tar" ||
+	die "could not download cervino-repo-$target-$run.tar from $tag (CI keeps them for 14 days)"
 mkdir "$work"/repo
 tar -xf "$work"/repo.tar -C "$work"/repo
 rm "$work"/repo.tar

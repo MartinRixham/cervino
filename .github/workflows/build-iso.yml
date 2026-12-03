@@ -384,12 +384,14 @@ jobs:
           path: ${{ runner.temp }}/vm-test/*.log
           retention-days: 14
 
-  # The build's packages, as assets of a prerelease ci-<run id>, for
+  # The build's packages, as assets cervino-repo-<target>-<run id>.tar of
+  # a prerelease per branch, ci-<branch> ('/' made '-'), for
   # ci/local-repo.sh (README.md, Upgrading to a CI build): anyone may
   # download a public repository's release assets, but only logged in
   # users its artifacts. Not for tags, which publish their packages to the
-  # repo, nor pull requests from forks, whose token can't write. Those of
-  # runs more than 14 days old, as long as artifacts are kept, are deleted.
+  # repo, nor pull requests from forks, whose token can't write. Assets
+  # more than 14 days old, as long as artifacts are kept, are deleted, and
+  # so is a release left with none.
   ci-packages:
     needs: build
     if: >-
@@ -409,18 +411,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ci-${{ github.run_id }}
           # A pull request's head: its merge commit is on no branch.
           SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
+          tag=ci-${BRANCH//\//-}
           # Laid out as in the artifact, <branch>/<arch>/.
           for dir in repos/cervino-repo-*; do
-            tar -cf "$dir.tar" -C "$dir" .
+            tar -cf "$dir-$GITHUB_RUN_ID.tar" -C "$dir" .
           done
-          gh release create "$TAG" repos/cervino-repo-*.tar --target "$SHA" \
-            --prerelease --latest=false --title "CI build $GITHUB_RUN_ID of $BRANCH" \
-            --notes "The packages of [run $GITHUB_RUN_ID]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID), for ci/local-repo.sh (README.md, Upgrading to a CI build). Deleted after 14 days."
+          # Another run of the branch may be creating it too.
+          gh release view "$tag" > /dev/null 2>&1 ||
+            gh release create "$tag" --target "$SHA" \
+              --prerelease --latest=false --title "CI builds of $BRANCH" \
+              --notes "The packages of the CI runs of $BRANCH, cervino-repo-<target>-<run id>.tar, for ci/local-repo.sh (README.md, Upgrading to a CI build). Deleted after 14 days." ||
+            gh release view "$tag" > /dev/null
+          gh release upload "$tag" repos/cervino-repo-*.tar --clobber
+          # The tag follows the branch's last build.
+          gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$tag" -f sha="$SHA" -F force=true > /dev/null ||
+            echo "::warning::could not move $tag to $SHA"
 
       - name: Delete old CI packages
         env:
@@ -428,11 +437,18 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           cutoff=$(date -u -d '14 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          # A ci- release whose assets are all old goes (unless just made, its
+          # assets still to come), else its old assets.
           gh api --paginate "repos/$GH_REPO/releases" --jq \
-            ".[] | select((.tag_name | startswith(\"ci-\")) and .created_at < \"$cutoff\") | .tag_name" |
-            while read -r tag; do
-              # Another run may be deleting it too.
-              gh release delete "$tag" --cleanup-tag --yes || echo "::warning::could not delete $tag"
+            ".[] | select(.tag_name | startswith(\"ci-\")) |
+              if .created_at < \"$cutoff\" and all(.assets[]; .created_at < \"$cutoff\") then \"release \\(.tag_name)\"
+              else .assets[] | select(.created_at < \"$cutoff\") | \"asset \\(.id) \\(.name)\" end" |
+            while read -r kind id name; do
+              # Another run may be deleting them too.
+              case $kind in
+              release) gh release delete "$id" --cleanup-tag --yes || echo "::warning::could not delete $id" ;;
+              asset) gh api -X DELETE "repos/$GH_REPO/releases/assets/$id" || echo "::warning::could not delete $name" ;;
+              esac
             done
 
   release:
