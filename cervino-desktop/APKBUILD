@@ -452,7 +452,7 @@ EOF
 	# passphrase prompt's style, instead of the login prompt.
 	install -Dm755 "$srcdir"/boot-splash "$pkgdir"/usr/libexec/cervino/boot-splash
 
-	# Alpine's gnome-shell (50) is newer than its gnome-session and GDM (48), and
+	# Alpine's gnome-shell (51) is newer than its gnome-session and GDM (48), and
 	# misses two of their protocols, so this session helper stands in for it:
 	# - it registers with gnome-session as a client (so that gnome-session, run
 	#   without systemd, knows the shell is up) but never answers its

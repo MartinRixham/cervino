@@ -1,4 +1,4 @@
-From e984e9466d814805f0b5fda02c35b74a253c3d35 Mon Sep 17 00:00:00 2001
+From 13a6a420ccf4ea49898d364ceda09af907d19401 Mon Sep 17 00:00:00 2001
 From: q66 <q66@chimera-linux.org>
 Date: Fri, 17 Mar 2023 00:47:01 +0100
 Subject: [PATCH] sqlite-ppc.patch

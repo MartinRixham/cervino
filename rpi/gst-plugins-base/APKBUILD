@@ -16,10 +16,10 @@ maintainer="team/alpine-desktop <achill@achill.org>"
 # ranks above Alpine's. Update it to Alpine's APKBUILD for the same _alpine
 # with Raspberry Pi OS's patches for that version; build-alpine-gnome-iso.sh
 # stops when Alpine's gst-plugins-base is no longer _alpine.
-_alpine=1.28.3-r0
+_alpine=1.28.9-r0
 _rpi_debian=gst-plugins-base1.0_1.26.2-1+rpt3+deb13u2.debian.tar.xz
 pkgname=gst-plugins-base
-pkgver=1.28.3_p3
+pkgver=1.28.9_p3
 _pkgver=${pkgver%_p*}
 pkgrel=0
 # NOTE: Upgrade together with the whole GStreamer suite &
@@ -54,8 +54,9 @@ makedepends="
 	wayland-dev
 	wayland-protocols
 	"
+checkdepends="font-dejavu"
 source="https://gstreamer.freedesktop.org/src/gst-plugins-base/gst-plugins-base-$_pkgver.tar.xz
-	test-disable.patch
+	loongarch.patch
 	0001-video-Add-GST_VIDEO_FORMAT_NV12_128C8.patch
 	0002-video-Add-GST_VIDEO_FORMAT_NV12_10LE32_128C8.patch
 	https://archive.raspberrypi.com/debian/pool/main/g/gst-plugins-base1.0/$_rpi_debian
@@ -64,11 +65,15 @@ builddir="$srcdir/gst-plugins-base-$_pkgver"
 ldpath="/usr/lib/gstreamer-1.0"
 
 case "$CARCH" in
-# FIXME too many tests fail
-aarch64|arm*|s390x|x86) options="$options !check" ;;
+# FIXME 32bit: too many tests fail
+# riscv64, s390x: too many tests timeout
+arm*|x86|riscv64|s390x) options="$options !check" ;;
 esac
 
 # secfixes:
+#   1.28.9-r0:
+#     - CVE-2026-86476
+#     - CVE-2026-111183
 #   1.26.2-r0:
 #     - CVE-2025-47807
 #     - CVE-2025-47808
@@ -112,7 +117,7 @@ build() {
 check() {
 	XDG_RUNTIME_DIR="$tmpdir" \
 	GST_GL_WINDOW=surfaceless \
-	CK_TIMEOUT_MULTIPLIER=10 \
+	CK_TIMEOUT_MULTIPLIER=20 \
 	meson test -t 10 --print-errorlogs -C output
 }
 
@@ -126,8 +131,8 @@ doc() {
 }
 
 sha512sums="
-768092d8c06996540bb2166051b7b2eca9329ab7f618c9086af6c133b73ac41d52d4e44cad57e79c6e65faca28cf1084765fde068930854733ac8247e85a4d24  gst-plugins-base-1.28.3.tar.xz
-0154010a02463ac1679a1946cad4a64d98e691f5b18261ae731f590030ca8716de00ffe21c8f3e8367c2a43dae54684084652619336bcc562e137187a1db59d3  test-disable.patch
+b1e7dacefd085365e4a94f12c90739806ab04f36663425ca487685aa2316759c411099713a41acb55860005b5f79dc890ef9b22e3c75c4f357dd728cb616ac1a  gst-plugins-base-1.28.9.tar.xz
+60bc5a524bdc30d45a2e84ecd8f69a9f3a3746e334a61e5b3e3a2bdd840f95b98a22ae53c0e318264121570419a957d9549a0dd3e26aeafeb192d06e6532424e  loongarch.patch
 d4404705de677044557621dcacafa7b66f25ed1611fc030a00cf1dccab01e608638dc9695ccbf7625186dcef3214cbfebe708f300a5f6c088129d2453a3ebd1c  0001-video-Add-GST_VIDEO_FORMAT_NV12_128C8.patch
 d6c3299859c8234d86adcdbbb1814b6f6a57ed2abdd620cf57743c5ba559140389c72f397036cced68846dbf3ac1ad1f2d23ddeb295cfaddcf5fd264dd2eab94  0002-video-Add-GST_VIDEO_FORMAT_NV12_10LE32_128C8.patch
 ade006754357b2ab5cf313bc22f118161e82649f33a8548f616e151defa3ec2102f2e2874ecfecfbe389167975a5bc215b20dcd0d8b579a222db55a5f01d58b6  gst-plugins-base1.0_1.26.2-1+rpt3+deb13u2.debian.tar.xz

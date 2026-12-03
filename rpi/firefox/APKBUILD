@@ -23,12 +23,12 @@
 # "Cervino") back, set _alpine, pkgver and _pgo_rev
 # (gh api repos/mozilla-firefox/firefox/commits/FIREFOX_<x>_<y>_RELEASE --jq .sha)
 # and run abuild checksum.
-_alpine=160.0-r0
-_pgo_rev=2887d9de1f69c0e9776413da80e7ba0d1225dd9b
+_alpine=161.0.1-r0
+_pgo_rev=33d569888c777e03a147c8318550602589eca55d
 pkgname=firefox
-pkgver=160.0_p1
+pkgver=161.0.1_p1
 _pkgver=${pkgver%_p*}
-_releasedate=2026-11-10
+_releasedate=2026-12-02
 pkgrel=0
 pkgdesc="Firefox web browser"
 url="https://www.firefox.com/"
@@ -41,9 +41,10 @@ depends="
 	so:libGL.so.1
 	pciutils-libs
 	"
-_llvmver=22
+_llvmver=23
 makedepends="
 	alsa-lib-dev
+	aom-dev
 	automake
 	bsd-compat-headers
 	cargo
@@ -51,12 +52,12 @@ makedepends="
 	clang$_llvmver
 	clang$_llvmver-libclang
 	compiler-rt
+	dav1d-dev
 	dbus
 	dbus-dev
 	gettext
 	gettext-envsubst
 	gtk+3.0-dev
-	hunspell-dev
 	icu-dev
 	libevent-dev
 	libffi-dev
@@ -104,18 +105,18 @@ source="$pkgname-$_pkgver.tar.xz::https://ftp.mozilla.org/pub/firefox/releases/$
 	$pkgname-$_pkgver-profdata.tar.xz::https://firefox-ci-tc.services.mozilla.com/api/index/v1/task/gecko.v2.mozilla-release.revision.$_pgo_rev.firefox.linux64-profile/artifacts/public/build/profdata.tar.xz
 	abseil-cpp.patch
 	fix-fortify-system-wrappers.patch
-	fix-rust-target.patch
 	glean-stub.patch
-	hunspell-ios.patch
+	hunspell-csutil-ios.patch
 	lfs64.patch
 	mobile.patch
 	musl-no-linux-prctl.patch
 	rust-lto-thin.patch
-	rustix-statx.patch
+	rustix-statx-1.1.5.patch
 	sandbox-sched_setscheduler.patch
 	sqlite-ppc.patch
+	time64.patch
 	wasip1.patch
-	wasm2c-ppc-simd.patch
+	wasm2c-various-archs.patch
 	widevine.patch
 	v4l2-m2m-only.patch
 
@@ -131,9 +132,6 @@ source="$pkgname-$_pkgver.tar.xz::https://ftp.mozilla.org/pub/firefox/releases/$
 	mozilla-location.keys
 	vendor-prefs.js
 	"
-# tests are hard to run
-options="!check"
-
 builddir="$srcdir/$pkgname-$_pkgver"
 _mozappdir=/usr/lib/firefox
 _branding=browser/branding/official
@@ -265,6 +263,25 @@ build() {
 	esac
 }
 
+check() {
+	# tests are hard to run
+
+	# Check linking to system (not vendored) deps:
+	for p in libaom libdav1d; do
+		msg "Checking system $p is used"
+		ldd obj/dist/bin/libxul.so | grep $p
+	done
+
+	# Pipewire is only used via WebRTC, with support that's architecture-gated.
+	# We use --as-needed, on other architectures Pipewire has no DT_NEEDED and gets dropped.
+	case $CARCH in
+	aarch64 | armv7 | armhf | mipsel | x86 | x86_64)
+		msg "Checking system libpipewire is used"
+		LD_LIBRARY_PATH=obj/dist/bin ldd obj/dist/bin/libxul.so | grep libpipewire
+		;;
+	esac
+}
+
 package() {
 	DESTDIR="$pkgdir" ./mach install
 
@@ -333,29 +350,29 @@ intl() {
 }
 
 sha512sums="
-9209a62de1ee83fe05750b77a439dc89280ebf738b5257d84af1a1faf2f4bbf505558feac126e71033c8de1a48265717c0341af4e855134e59d1b4b5b9dd820f  firefox-160.0.tar.xz
-53db178e77841bead3f1ade126497950e766345209ea5165111d5a23d2e815e9a669e8b9d0492362e9c19dab4a0405e1b6115390e3d61f4100bc05290480c8ec  firefox-160.0-profdata.tar.xz
-64387d8d8a5dab04077f0b750bab44dc272f01d242cd4c87eb4d83b3c329861628b373274849eeb7ef38cafaddadebaba111faf854da282b9e342c157e3eeaba  abseil-cpp.patch
+c0bef1c2784d2b735dd699146410db0a236a0ce8d7ae3da67bbed23b513454fd08c4354ce9c679101416461b3fc387fc5da3f2d7f9b7a485995025c391e508e7  firefox-161.0.1.tar.xz
+5fcc2414de1a8129e607061e45c6b040c0f8e8cd338d49c45f04bae4f90bc1c5834b73a1d3aa0e980cae88238d1475f98196fab33ff20984b418e2f1440300e9  firefox-161.0.1-profdata.tar.xz
+65bb012e570decbf0bf348b0827a96ec8fca27e98a9741394074ae603c49786ce18cfc70fc22db50301f0096309b6fb6ae9873f59769d554aefb04f5d4cb737b  abseil-cpp.patch
 19eea840aa9c1c21e7bd1f832ec078989fe6f08fca40baa271be7e74f1cffeb5ab8d3218a93e664b8d90a41506dede524e2a5174cd47580866109bc6711ea969  fix-fortify-system-wrappers.patch
-c1a15ca089553682dcbcc334a73288c46ea1db008506863d7f6b704ca683fef71b950c5148513d48d07a91c3dccf4650067bb8fadef3a1d710c816014264620a  fix-rust-target.patch
-8b8914ecfecfb1685248be5ac5c843fcff83df7f6ce19038766460bc7bb0496d76aa032f75356f6f473302b368f5a13a7f527da7dc80d98617f6fabc2fa07eef  glean-stub.patch
-dfcefd80ff22eb50d7339e07419f4d79713025a4569a8611a9d226cc2f8d4dc96f85b8f64046f83e9ae95be1791a7547936a2d358857cf7a40e092c8c1cc1eb0  hunspell-ios.patch
-12be6e3cd650817dd023b517260aaf1bef7bedc783e7e5bcfc9b6b3570bfe6194043ef483ff5871a13aa4a1d1254d0923ca26e5b506d85ae94adb401c6ef787c  lfs64.patch
-ed770820f49b1756b5f7e265eeed9b0146f273c3ef019c5a2479f0700c1c39c18c4ca26fd75d21e8c939bf679e96c4ca9008f632b5b1d93430289dfd8b8021e3  mobile.patch
+ba0ad3408f0880e239cdf679cd94770b01318c0d564eb63b0d22c970f2f12798b71b996332a29a6fefeea518d2d6ec7b14dfc069a58c8d972b1e49396b1cb116  glean-stub.patch
+315d08628da73fc70be36e21a597ece19fb7ae14f0e7ef8ac068411929b0dfd4a6e6fb6cd7c732c7138ac007ec05d9552655d0857f8f4c50332cbb542019eca2  hunspell-csutil-ios.patch
+e6e9c6868729d17d43e69c5cb68f2666834144027f492700918fcc886880d50c1abbeb1ee6edb56540edaa1038df1ad5545307d9b52b765097a42d39037aad4e  lfs64.patch
+136b569d9aae73527fb5ae40b72c01866dc4695c6abf5e1db0868ca051fbb7378891f8d68f523109d7857d16d1f8c299330d3024495a4fa998a8f28efa79b29b  mobile.patch
 188ed701631a4034450d2ec2bf60acc4f0e6d7654cc9d8d5ea19bde2df16d22c288e21c90aa41e4ace6c806d1653be31db9232c980673d6a41e9717bceaa2e3d  musl-no-linux-prctl.patch
-8eba68e5317ad22eb2dba76495696ea62252f929d3a2dc4606b2b22a5988ca8807c2dd96f7574691d3539dbf4267efd8560263379f3dd1a67e20006e4ec7b82c  rust-lto-thin.patch
-dbd1f33c0f4538bbcd8450192e7c6a4759417508844689f437bd54d38bfa8d5128cb0f158971a6b40c1beff24fd46cd90d1dcb921b1631f307ab32fa5a5df4f9  rustix-statx.patch
-0e274693badacbabbb59803c081b90a495928d4cd513a47ebb3a4c7126d3267762cca3657fb92abb544ee2b4abc1c8e37ecdba0ffb9e15deafb55ebd2c18063a  sandbox-sched_setscheduler.patch
-fa63588d10ec5f1f5183224a8cc14c9d0795191e70469270ee9a26a51600055ec8309afaf465042ffab732fb6d3b9cf90ce9e83e4882524b8834a1612bd4063e  sqlite-ppc.patch
-19f35511282e62e42bc4f0960abd18563f1bb860dd6113ef55010af0834032c975e2b3525729e276c459be8fe6d3de78386752a8155c5dcbad18ac42f03f323a  wasip1.patch
-f82c7f0a90665edf6c076bf1c42f58ea8f104c131af69be06bf8971790bfdf0de5f6a157b2d1384ff17253be2e1787b264281b2f9b7eb077ade7be5dc2043a38  wasm2c-ppc-simd.patch
-f13963c86679142ff1f15df07e0755118193f57b67e4063bd1ccd8e14ae72967b4f57abf869cabef2e8e204eff2c76a4660467e6df341e4da40535fb1ba1aad4  widevine.patch
+7383486a97faf7f93e409ebe7b2fcbe85d686a498dbb0e5e14594320ca2660029c5774c2bf769960b1bf6280559b619b07041abebead1dcbd4b7805e0cbd337e  rust-lto-thin.patch
+a0e614f015245db1dbbe3fe46f9f2ad4c65960db099aa860b3741e80f9b077a828405a4579514f1c71b75a89f6a1f6803b3bcc869a388913f7a445c3bc2c1663  rustix-statx-1.1.5.patch
+b5a29ec3e5417c8eba014e6057399477faf2d0b0fd1b48c68871652979c5fb35da6a91170edb6f67780271b733b9a72c8362a1d05b7b256b3263553a4f47a519  sandbox-sched_setscheduler.patch
+395ea4a58150ed18402093b1408acf3a245ea9008919769b29ab5d828e51d4ce9b710760340e2ee7dbc4c6bc64afb068b58d84fd81713a73ddba911ba22c498e  sqlite-ppc.patch
+93716bffece6878666ad40d7d83d3fc89ffc003b201412a15202f1f7fd7aac3a1a160e06426af47d1996d584ad9aa2e07ce16ba0e58aaf7f1b675efbc1ccfaf9  time64.patch
+cba98253849cba4e2d8ac45b30ab59c74eb4ce9a4357ec00049b8bdf1069342e7470b8f963315a4a0cba00a71c9cbd7c50f8e8074201b709eb03747ed1c2d203  wasip1.patch
+8fa667c261ba4af4e779ac115edf3e295a69501beb79b70c828e6dad75be40e3af75a0d94dcadc27fbf72a2b7cb511d550b53184165dfd712aa5eb0fa1ab443e  wasm2c-various-archs.patch
+869a3b248bad9e04c274771fd098e820dcd7d4ac5848168a4078ebdf084fbca87f53bff5ac8356643ec58aba286fc81863c9271ad906b8ef7de4e9bf2cdfc339  widevine.patch
 1c194e5280e9130cdf4f2d75a74b4ee1ddee5bb0888289402d0fdb3fb88cb59623b7b898b1d15d3765ed654b374d118c85d2838986860103a2ad22692e62a9af  v4l2-m2m-only.patch
-cc420bfa9f996ea94be5e8388e6c3e9c9f40c422bc31790c62ab8d8e6a60250d071f2e748fe4a1ec34e607a9f9c7e07f533da7a30a35db524037639614914eab  loong0003-Define-HWCAP_LOONGARCH_LSX_and_LASX.patch
+121dabcfa4941df21a25fba0450a0d55588089c2c423e65f0862af0db1d12db90fb3e384a95d321cdc0a53b87cade4ab77990a342e18e91f00617e0e8a3998f7  loong0003-Define-HWCAP_LOONGARCH_LSX_and_LASX.patch
 f95b3a8338b34c98ae028278fcec3a1ae48d8de9fa9eed54544151ae994b57b8d0ff0e6363632257d3cbe9452bcd93ade5c139cf728d0a149a038a179a0b4016  loong0004-Fix-ycbcr-chromium_types-warning.patch
-0f46e107a425a3f012792f318de240d4a7fa6c3e4661aaf9d9d1e2fad1412b084c8ff4e45a5e0fcec3a614d55ec374d1557aca952901b56a57af1ecabedf93e6  loong0005-disable-lul.patch
+1b742269d9a191ae61cfc402864c341a0d12282aa75ae532b04c795a0bfe040700d8f437444072b23be46a100654ba2081d60d7b47e7035ab19c254b81b6dc96  loong0005-disable-lul.patch
 0b3f1e4b9fdc868e4738b5c81fd6c6128ce8885b260affcb9a65ff9d164d7232626ce1291aaea70132b3e3124f5e13fef4d39326b8e7173e362a823722a85127  stab.h
-55566919fb422f9a4cfd4136cbcae2e3917ac9a651fd29ab47c3692ecdc416e06995cb47f08f2484f1eda2ca500a6bb55ce8e4763795f7eb26ace4d5f0c4038f  mozconfig
+bb0643870a732b78246799595f4f7e05a48ce9ebb8947b8b2d39fe7993770c1d02e19e5dfbe17c86d0e7eff19ee9d3c4f336785ce4d28fd959280f43236e8bb1  mozconfig
 4560083a0642ba2764539e56cdd45a8d5c1a7a5855f8b09b7f5f7a3c107520a2b6aac84df62a24394f18003c0429ad3f177342c1667e40820870d7d950975bc1  firefox.desktop
 9869ef092609af4caed6aa27f3de6ac49b91ef993ccbfd8a2080465def442d3b02745fbe3c71d362f07c3075d46f388a023c0ad8ebb5f6ffd37e601d997b74f7  distribution.ini
 382510375b1a2fa79be0ab79e3391a021ae2c022429ffbaa7e7a69166f99bb56d01e59a1b10688592a29238f21c9d6977672bd77f9fae439b66bdfe0c55ddb15  mozilla-location.keys

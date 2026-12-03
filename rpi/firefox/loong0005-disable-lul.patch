@@ -1,20 +1,9 @@
-From eaa2a2e4037a19ca2f2ca7f4fdca9644c65c30da Mon Sep 17 00:00:00 2001
-From: Hugo Osvaldo Barrera <hugo@whynothugo.nl>
-Date: Wed, 11 Nov 2026 14:29:36 +0100
-Subject: [PATCH] loong0005-disable-lul.patch
-
 Vendored Breakpad has no loongarch64 getcontext and fails to build.
 Disable Gecko Profiler unwind on loongarch64.
----
- tools/profiler/core/platform.cpp |  2 +-
- tools/profiler/moz.build         | 19 +++++++++++--------
- 2 files changed, 12 insertions(+), 9 deletions(-)
 
-diff --git a/tools/profiler/core/platform.cpp b/tools/profiler/core/platform.cpp
-index 6742c16851535..6a5679c28601a 100644
 --- a/tools/profiler/core/platform.cpp
 +++ b/tools/profiler/core/platform.cpp
-@@ -224,7 +224,7 @@ BOOL WINAPI GetThreadInformation(
+@@ -224,7 +224,7 @@
      defined(GP_PLAT_amd64_android) || defined(GP_PLAT_x86_android) ||       \
      defined(GP_PLAT_mips64_linux) || defined(GP_PLAT_arm64_linux) ||        \
      defined(GP_PLAT_arm64_android) || defined(GP_PLAT_amd64_freebsd) ||     \
@@ -23,11 +12,9 @@ index 6742c16851535..6a5679c28601a 100644
      defined(GP_PLAT_riscv64_linux)
  #  define HAVE_NATIVE_UNWIND
  #  define USE_LUL_STACKWALK
-diff --git a/tools/profiler/moz.build b/tools/profiler/moz.build
-index 82466320fe5f3..274a14850064f 100644
 --- a/tools/profiler/moz.build
 +++ b/tools/profiler/moz.build
-@@ -93,14 +93,17 @@ elif CONFIG["OS_TARGET"] == "Linux" and CONFIG["TARGET_CPU"] in (
+@@ -93,14 +93,17 @@
      UNIFIED_SOURCES += [
          "core/ProfilerCPUFreq-linux-android.cpp",
          "gecko/nsProfiler.cpp",
@@ -52,7 +39,7 @@ index 82466320fe5f3..274a14850064f 100644
      if CONFIG["TARGET_CPU"] == "x86_64":
          UNIFIED_SOURCES += [
              "core/PowerCounters-linux.cpp",
-@@ -109,7 +112,7 @@ elif CONFIG["OS_TARGET"] == "Linux" and CONFIG["TARGET_CPU"] in (
+@@ -109,7 +112,7 @@
          SOURCES += [
              "core/EHABIStackWalk.cpp",
          ]
@@ -61,6 +48,3 @@ index 82466320fe5f3..274a14850064f 100644
          SOURCES += [
              "/toolkit/crashreporter/google-breakpad/src/common/linux/elfutils.cc",
              "/toolkit/crashreporter/google-breakpad/src/common/linux/file_id.cc",
--- 
-2.56.0
-

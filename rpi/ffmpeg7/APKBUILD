@@ -14,12 +14,12 @@
 # (_rpi_debian, in https://archive.raspberrypi.com/debian/pool/main/f/ffmpeg/,
 # which keeps every version; RPi-Distro/ffmpeg on GitHub lags behind it);
 # build-alpine-gnome-iso.sh stops when Alpine's ffmpeg7 is no longer _alpine.
-_alpine=7.1.5-r0
+_alpine=7.1.5-r3
 _rpi_debian=ffmpeg_7.1.5-0+deb13u1+rpt2.debian.tar.xz
 pkgname=ffmpeg7
 pkgver=7.1.5_p30
 _pkgver=${pkgver%_p*}
-pkgrel=0
+pkgrel=1
 pkgdesc="Complete and free Internet live audio and video broadcasting solution for Linux/Unix"
 url="https://ffmpeg.org/"
 arch="aarch64"

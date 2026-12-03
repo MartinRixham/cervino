@@ -13,7 +13,7 @@
 # to Alpine's APKBUILD for the same _alpine with Raspberry Pi OS's patch set
 # for that version; build-alpine-gnome-iso.sh stops when Alpine's vlc is no
 # longer _alpine.
-_alpine=3.0.23-r4
+_alpine=3.0.23-r13
 _rpi_commit=88272ce2fbf0ef1671ea64bda9eb6b44fdc4391f
 _rpi_patches="
 	0001-pi-util-Add-useful-scripts.patch
@@ -61,7 +61,7 @@ _rpi_patches="
 pkgname=vlc
 pkgver=3.0.23_p52
 _pkgver=${pkgver%_p*}
-pkgrel=2
+pkgrel=3
 pkgdesc="Multi-platform MPEG, VCD/DVD, and DivX player"
 triggers="vlc-libs.trigger=/usr/lib/vlc/plugins"
 pkgusers="vlc"
@@ -160,6 +160,10 @@ makedepends="
 	xcb-util-renderutil-dev
 	xdg-utils
 	"
+case "$CARCH" in
+armhf) ;;
+*) makedepends="$makedepends qt5-qtwayland-dev" ;;
+esac
 source="https://download.videolan.org/vlc/$_pkgver/vlc-$_pkgver.tar.xz
 	omxil-rpi-codecs.patch
 	check-headless.patch

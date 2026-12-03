@@ -6,10 +6,10 @@
 # for a moment. pkgver is Alpine's, plus _p and our patch set's number, so
 # it ranks above Alpine's. build-alpine-gnome-iso.sh stops when Alpine's
 # pipewire is no longer _alpine.
-_alpine=1.6.8-r4
+_alpine=1.6.12-r1
 maintainer="team/alpine-desktop <bribbers@disroot.org>"
 pkgname=pipewire
-pkgver=1.6.8_p1
+pkgver=1.6.12_p1
 _pkgver=${pkgver%_p*}
 pkgrel=0
 pkgdesc="Multimedia processing graphs"
@@ -67,6 +67,7 @@ subpackages="
 	gst-plugin-pipewire:gst_plugin
 	$pkgname-zeroconf
 	$pkgname-spa-bluez
+	$pkgname-spa-libcamera
 	$pkgname-spa-vulkan
 	$pkgname-tools
 	$pkgname-spa-tools:spa_tools
@@ -82,11 +83,12 @@ subpackages="
 	$pkgname-filter-graph-ladspa:filter_graph_plugin
 	$pkgname-filter-graph-lv2:filter_graph_plugin
 	$pkgname-filter-graph-sofa:filter_graph_plugin
+	$pkgname-snapcast
+	$pkgname-webrtc
+	$pkgname-rtp
 	"
 install="$pkgname.post-upgrade $pkgname.post-install"
 source="https://gitlab.freedesktop.org/PipeWire/pipewire/-/archive/$_pkgver/pipewire-$_pkgver.tar.gz
-	pipewire.desktop
-	pipewire-launcher.sh
 	pipewire.initd
 	pipewire-pulse.initd
 
@@ -156,9 +158,6 @@ check() {
 package() {
 	DESTDIR="$pkgdir" meson install --no-rebuild -C output
 
-	install -Dm644 "$srcdir"/pipewire.desktop -t "$pkgdir"/etc/xdg/autostart/
-	install -Dm755 "$srcdir"/pipewire-launcher.sh "$pkgdir"/usr/libexec/pipewire-launcher
-
 	install -Dm755 "$srcdir"/pipewire.initd "$pkgdir"/etc/user/init.d/pipewire
 	install -Dm755 "$srcdir"/pipewire-pulse.initd "$pkgdir"/etc/user/init.d/pipewire-pulse
 }
@@ -219,6 +218,7 @@ jack() {
 	amove usr/bin/pw-jack
 	amove usr/lib/spa-*/jack/libspa-jack.so
 	amove usr/share/pipewire/jack.conf
+	amove usr/lib/pipewire-*/libpipewire-module-*jack*
 }
 
 gst_plugin() {
@@ -231,7 +231,7 @@ gst_plugin() {
 
 echo_cancel() {
 	pkgdesc="WebRTC-based echo canceller module for PipeWire"
-	depends="$pkgname=$pkgver-r$pkgrel"
+	depends="$pkgname=$pkgver-r$pkgrel pipewire-webrtc"
 
 	amove usr/lib/pipewire-*/libpipewire-module-echo-cancel.so
 }
@@ -259,6 +259,13 @@ vulkan() {
 	depends=""
 
 	amove usr/lib/spa-*/vulkan
+}
+
+libcamera() {
+	pkgdesc="PipeWire libcamera SPA plugin"
+	depends=""
+
+	amove usr/lib/spa-*/libcamera
 }
 
 tools() {
@@ -313,10 +320,20 @@ filter_graph_plugin() {
 	amove usr/lib/spa-*/filter-graph/libspa-filter-graph-plugin-${subpkgname#pipewire-filter-graph-}.so
 }
 
+snapcast() {
+	amove usr/lib/pipewire-*/libpipewire-module-snapcast*
+}
+
+webrtc() {
+	amove usr/lib/spa-*/aec/libspa-aec-webrtc.so
+}
+
+rtp() {
+	amove usr/lib/pipewire-*/libpipewire-module-rtp-*.so
+}
+
 sha512sums="
-afa52e58eebe92ad2137afd9663076c8ecf62a5b1ec70aceeb368d58e6ff9eed1fd8fcf8e92f1b73951f7fbd6461a823c9d911b0d064cb523b8871c0dcc79187  pipewire-1.6.8.tar.gz
-b70b05151bcf4b7f13d68b2731d789b9c062fadfcb91f4ed6bdb0d495390b0010f57034fb115a053e1459c7d9ea27523ca1c0c69639aeeb96c17ebac8dfc5b57  pipewire.desktop
-1ab91358462f079f215f09728f3efb22e6e5a83d035740933f9536a907ef842642f9b2394233b7848dfe72c323df2a9e5c76640f3a574fc86391f68b04b91a7f  pipewire-launcher.sh
+4dc757e8d7538f5d7845f85ba2267943c849f4acec4af049127f2f690b0a97b6c81802277782d548b9143511b4b24732e61bcdd867d0fc10fe7196b8eb999533  pipewire-1.6.12.tar.gz
 ece0bb72b0f82943db8d188adad323b9b202f6d3e745f0fe93906415b365f12ff4df0d7a4d274d09755abf1269a1f546908e148a4bf7d8d2740b48a0e5e3526d  pipewire.initd
 dd7e74534275386ccf23c5c3dc3184948bd2115ed1944ea1e52695ceeef9d764949839d8875d0e4187aa2edef01cec662a56c75b01ec06a0bc45098f4825f9cb  pipewire-pulse.initd
 181f07b6da72b486a1e9754854320e7c9ab839409b23c397bfd50d2b706625d247b9ed94913862f790712e7bba49bf34601f7f109c82a852225a00b9f00a1c98  systemd-units-wo-libsystemd.patch
