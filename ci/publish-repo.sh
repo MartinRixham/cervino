@@ -107,10 +107,11 @@ for dir in "$site"/v*/*/ "$site"/*/v*/*/; do
 done
 [[ ${#repos[@]} -gt 0 ]] || { echo "No packages to publish"; exit 0; }
 
+# prefixes is keyed PREFIX/: bash refuses an empty key, the ISOs' repo's.
 declare -A stale prefixes
 for repo in "${!repos[@]}"; do
 	IFS=/ read -r prefix branch arch <<< "$repo"
-	prefixes[$prefix]=1
+	prefixes[$prefix/]=1
 	tag=packages-${prefix:+$prefix-}$branch-$arch
 	pages=$site/${prefix:+$prefix/}$branch/$arch
 	dir=$work/$tag
@@ -185,7 +186,7 @@ done
 # The public key next to each repo, for setting it up by hand. GitHub
 # Pages serves the files as they are, without Jekyll.
 for prefix in "${!prefixes[@]}"; do
-	cp "$keys/$pubkey" "$site/${prefix:+$prefix/}"
+	cp "$keys/$pubkey" "$site/${prefix#/}"
 done
 touch "$site"/.nojekyll
 
