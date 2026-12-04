@@ -50,6 +50,11 @@ profile udevd /sbin/udevd flags=(attach_disconnected) {
   /var/lib/alsa/{,**} rw,
 
   @{PROC}/cmdline r,
+  # dmsetup (udevcomplete in device-mapper's rules) looks up device-mapper's
+  # major and misc minor there; denied, it never releases cryptsetup's udev
+  # cookie, and the encrypted swap that dmcrypt sets up at boot hangs it
+  @{PROC}/devices r,
+  @{PROC}/misc r,
   @{PROC}/sys/** r,
   @{PROC}/@{pid}/mountinfo r,
   @{PROC}/@{pid}/oom_score_adj rw,
