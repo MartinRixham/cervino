@@ -146,7 +146,14 @@ function start(iface) {
     }
     waiting = false;
     const argv = ['rygel', `--port=${PORT}`, `--network-interface=${iface}`,
-        '--disable-plugin=LocalSearch'];
+        '--disable-plugin=LocalSearch',
+        // Rygel's example plugins, which Alpine's rygel ships since 3.25
+        // (Rygel builds them by default): loading ExampleServerPluginC
+        // aborts Rygel, and none of them should be served anyway.
+        '--disable-plugin=ExampleServerPluginC',
+        '--disable-plugin=ExampleServerPluginVala',
+        '--disable-plugin=ExampleRendererPluginC',
+        '--disable-plugin=ExampleRendererPluginVala'];
     let proc;
     try {
         proc = Gio.Subprocess.new(argv, Gio.SubprocessFlags.NONE);

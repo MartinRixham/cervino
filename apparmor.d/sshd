@@ -73,10 +73,11 @@ profile sshd /usr/sbin/sshd flags=(attach_disconnected) {
 
   # OpenRC's sshd service runs sshd -G in its depend() to read the config,
   # so any process that regenerates the dependency cache runs sshd. That
-  # includes pam_openrc in GDM's session worker, at login, so sshd inherits
-  # the login's VT and pam_openrc's lock. sshd -G needs neither, so the
-  # descriptors are closed without logging a denial.
-  deny /dev/tty[0-9]* rw,
+  # includes pam_openrc at every login (GDM's on a VT, login's on a serial
+  # console), so sshd inherits the login's terminal and pam_openrc's lock.
+  # sshd -G needs neither, so the descriptors are closed without logging a
+  # denial. (/dev/tty itself, which sshd does use, is not matched.)
+  deny /dev/tty?* rw,
   deny @{run}/openrc/exclusive/* w,
 
   @{PROC}/@{pid}/fd/ r,

@@ -333,6 +333,20 @@ EOF
 session include base-session-noninteractive
 -session optional pam_elogind.so
 EOF
+	# RealtimeKit gives PipeWire's data loops real-time scheduling only to a
+	# process polkit finds in a local session (its policy's allow_any is
+	# no). The user services' session, opened by openrc-user, has no seat,
+	# so let the audio group (every desktop user: setup-alpine's and the
+	# live user's) have it. rtkit itself still caps the priority and CPU
+	# time it hands out.
+	makefile root:root 0644 "$pkgdir"/usr/share/polkit-1/rules.d/50-cervino-rtkit.rules <<'EOF'
+polkit.addRule(function (action, subject) {
+	if (action.id.indexOf("org.freedesktop.RealtimeKit1.") == 0 &&
+			subject.isInGroup("audio")) {
+		return polkit.Result.YES;
+	}
+});
+EOF
 
 	# sshd (installed, not enabled) serves sftp with the external sftp-server,
 	# which runs as the user outside sshd's AppArmor profile: Alpine's default,
