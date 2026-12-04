@@ -503,6 +503,25 @@ EOF
 apparmor_profile=dbus-system
 . /usr/libexec/cervino/apparmor-start.sh
 EOF
+	# dbus-openrc's, with XDG_DATA_DIRS set as a login shell's is. The session
+	# bus is an OpenRC user service, started without a login shell's
+	# environment, so it found D-Bus services only in /usr/share; GNOME Shell
+	# starts apps whose desktop files say DBusActivatable=true (as Flatpaks'
+	# often do) through the bus, so those did not launch from their icons.
+	makefile root:root 0644 "$pkgdir"/etc/user/conf.d/dbus <<'EOF'
+# This file should export DBUS_SESSION_BUS_ADDRESS. This allows
+# us to (a) reexport it within the depend, making it available to
+# services which need this env; and (b) the user's shell configuration
+# files can use rc-environ -U to have access to it.
+
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+
+# The bus looks for activatable services under XDG_DATA_DIRS: add the Flatpak
+# installations' exports, as /etc/profile.d/flatpak.sh does for login shells.
+if [ -r /etc/profile.d/flatpak.sh ]; then
+	. /etc/profile.d/flatpak.sh
+fi
+EOF
 	# alpine-baselayout's inittab, with the gettys started through the wrapper.
 	# The initramfs adds a plain getty for a serial console it finds; the live
 	# image's lbu shim wraps that one on installed systems.
