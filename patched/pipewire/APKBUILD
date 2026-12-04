@@ -6,12 +6,12 @@
 # for a moment. pkgver is Alpine's, plus _p and our patch set's number, so
 # it ranks above Alpine's. build-alpine-gnome-iso.sh stops when Alpine's
 # pipewire is no longer _alpine.
-_alpine=1.6.12-r1
+_alpine=1.6.12-r2
 maintainer="team/alpine-desktop <bribbers@disroot.org>"
 pkgname=pipewire
 pkgver=1.6.12_p1
 _pkgver=${pkgver%_p*}
-pkgrel=0
+pkgrel=1
 pkgdesc="Multimedia processing graphs"
 url="https://pipewire.org/"
 arch="all"
