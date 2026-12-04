@@ -28,3 +28,8 @@ pref("toolkit.telemetry.updatePing.enabled", false);
 pref("toolkit.telemetry.bhrPing.enabled", false);
 pref("datareporting.healthreport.uploadEnabled", false);
 pref("datareporting.usage.uploadEnabled", false);
+
+// Disable the Nova UI redesign by default
+pref("browser.nova.enabled", false);
+pref("browser.newtabpage.activity-stream.nova.enabled", false);
+pref("browser.aboutaddons.novaThemesPickerEnabled", false);
