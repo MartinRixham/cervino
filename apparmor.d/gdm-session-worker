@@ -9,6 +9,9 @@ profile gdm-session-worker /usr/libexec/gdm-session-worker flags=(attach_disconn
   include <abstractions/base>
   include <abstractions/nameservice>
   include <abstractions/authentication>
+  # Linux-PAM's vendor directory, where its modules' default configs
+  # (limits.conf, pam_env.conf, ...) have lived since 3.25
+  /usr/share/pam/{,**} r,
 
   # Signals from root's shells and what they run (kill, rc-service, ...),
   # which Alpine's busybox profile, in unconfined mode, labels busybox

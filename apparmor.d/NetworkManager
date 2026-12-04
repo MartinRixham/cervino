@@ -14,6 +14,9 @@ profile NetworkManager /usr/sbin/NetworkManager flags=(attach_disconnected) {
   signal (receive) peer=busybox,
 
   capability audit_write,
+  # CLAT (464XLAT) loads a BPF program into the kernel
+  capability bpf,
+  capability perfmon,
   capability chown,
   capability dac_override,
   capability dac_read_search,

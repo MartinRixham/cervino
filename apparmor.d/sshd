@@ -15,6 +15,9 @@ profile sshd /usr/sbin/sshd flags=(attach_disconnected) {
   include <abstractions/base>
   include <abstractions/nameservice>
   include <abstractions/authentication>
+  # Linux-PAM's vendor directory, where its modules' default configs
+  # (limits.conf, pam_env.conf, ...) have lived since 3.25
+  /usr/share/pam/{,**} r,
   include <abstractions/consoles>
   include <abstractions/openssl>
   include <abstractions/wutmp>

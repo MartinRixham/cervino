@@ -49,6 +49,11 @@ profile openrc-settingsd /usr/libexec/openrc-settingsd flags=(attach_disconnecte
   /dev/rtc* rw,
 
   @{run}/openrc/{,**} r,
+  # librc opens its directories, /usr/libexec/rc since 3.25 and the
+  # /usr/local ones it searches for services
+  /usr/libexec/rc/{,**} r,
+  /usr/local/ r,
+  /usr/local/etc/{,**} r,
   @{run}/chrony/chronyd.pid r,
   @{sys}/devices/virtual/dmi/id/chassis_type r,
   @{sys}/firmware/acpi/pm_profile r,
