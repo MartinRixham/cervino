@@ -97,6 +97,13 @@ profile gdm-session-worker /usr/libexec/gdm-session-worker flags=(attach_disconn
   # service, its login count, a lock) in OpenRC's, runs the service (as
   # root, unconfined, as OpenRC runs it at boot) and takes the environment
   # its boot runlevel exports.
+  # It also checks whether OpenRC's dependency cache is stale (listing /etc/
+  # and /usr/local/), reads the kernel command line for OpenRC's settings, and
+  # checks the user service's supervise-daemon pidfile.
+  /etc/ r,
+  /usr/local/ r,
+  @{PROC}/cmdline r,
+  @{run}/supervise-user.*.pid r,
   /etc/rc.conf r,
   /etc/conf.d/{,*} r,
   /etc/rc/{,**} r,
