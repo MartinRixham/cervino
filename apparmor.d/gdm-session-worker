@@ -91,5 +91,20 @@ profile gdm-session-worker /usr/libexec/gdm-session-worker flags=(attach_disconn
   /usr/bin/gnome-keyring-daemon ux,
   /etc/gdm/{Init,PostLogin,PreSession,PostSession}/* Ux,
 
+  # pam_openrc (openrc-user-pam) starts and stops the user's OpenRC user
+  # services: it reads OpenRC's settings, looks the user service up in the
+  # init.d directories, keeps its state (a user.NAME link to the user
+  # service, its login count, a lock) in OpenRC's, runs the service (as
+  # root, unconfined, as OpenRC runs it at boot) and takes the environment
+  # its boot runlevel exports.
+  /etc/rc.conf r,
+  /etc/conf.d/{,*} r,
+  /etc/rc/{,**} r,
+  /etc/init.d/{,*} r,
+  /usr/local/{,rc/}init.d/{,*} r,
+  /usr/libexec/rc/{,**} r,
+  @{run}/openrc/{,**} rwlk,
+  /etc/init.d/user Ux,
+
   include if exists <local/gdm-session-worker>
 }

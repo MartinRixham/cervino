@@ -58,7 +58,9 @@ from a desktop distribution:
   the daily, weekly and monthly jobs after boot or resume when the machine
   was off at their time, and Intel and AMD CPU microcode
   updates, loaded by the boot loader (x86_64 only)
-- PipeWire as the sound server (in place of PulseAudio), its audio threads
+- PipeWire as the sound server (in place of PulseAudio), run with
+  WirePlumber and the session bus as OpenRC user services, which start at
+  login (`rc-update -U` changes a user's), its audio threads
   given real-time priority through RealtimeKit, with AirPlay
   speakers on the network as outputs (playing after 30 s of silence starts
   a new AirPlay session, so a speaker that has dropped the old one

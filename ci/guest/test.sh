@@ -352,6 +352,24 @@ else
 	fail "No AppArmor denials" "$(printf '%s\n' "$denials" | sed '2,$s/^/       /')"
 fi
 
+# What a failure needs looked at, on the console the job keeps: the user's
+# OpenRC user services (started by pam_openrc at login), what they and
+# pam_openrc logged, and the end of the session's log (where autostarted
+# helpers, such as cervino-upnp's media-sharing, log).
+if [ "$failed" -gt 0 ]; then
+	echo
+	echo "== Diagnostics =="
+	echo "-- ~$user/.config/rc/runlevels"
+	ls -lR /home/"$user"/.config/rc/runlevels 2>&1
+	echo "-- /run/openrc/user, started services"
+	ls -l /run/openrc/user /run/openrc/started 2>&1
+	echo "-- user services and pam_openrc in /var/log/messages"
+	grep -E 'pam_openrc|openrc-user|user\.|pipewire|wireplumber|supervise-daemon' \
+		/var/log/messages 2>&1 | tail -n 60
+	echo "-- end of ~$user/.cache/gdm/session.log"
+	tail -n 80 /home/"$user"/.cache/gdm/session.log 2>&1
+fi
+
 echo
 printf 'All tests: Passed: %d  Failed: %d  Skipped: %d\n' "$passed" "$failed" "$skipped"
 exit "$failed"

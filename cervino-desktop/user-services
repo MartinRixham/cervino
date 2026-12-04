@@ -1,0 +1,24 @@
+#!/bin/sh
+# Gives each user from before Alpine 3.25 the OpenRC user services new users
+# get from /etc/skel/.config/rc (see the APKBUILD): their runlevels are only
+# in their home directories, so a package cannot add them there. Run by the
+# cervino-user-services service at boot, before GDM.
+#
+# Only for users with no ~/.config/rc at all: openrc-user makes it at their
+# first session, so this happens once, and a service the user took out of a
+# runlevel later stays out. It runs as the user (setpriv, not su, whose PAM
+# session would start the user's services), so a symlink in the home
+# directory cannot send root's writes elsewhere.
+
+skel=/etc/skel/.config/rc
+[ -d "$skel" ] || exit 0
+
+getent passwd | while IFS=: read -r name _ uid gid _ home _; do
+	[ "$uid" -ge 1000 ] 2>/dev/null && [ "$uid" -lt 65534 ] || continue
+	[ -d "$home" ] && [ "$(stat -c %u "$home")" = "$uid" ] || continue
+	[ -e "$home"/.config/rc ] || [ -L "$home"/.config/rc ] && continue
+	setpriv --reuid="$uid" --regid="$gid" --init-groups --reset-env \
+		sh -c 'mkdir -p "$1"/.config && cp -RP "$2" "$1"/.config/' sh "$home" "$skel" \
+		</dev/null || echo "user-services: could not set up $name's user services" >&2
+done
+exit 0

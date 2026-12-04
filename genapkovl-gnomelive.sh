@@ -206,6 +206,7 @@ rc_add avahi-daemon default
 rc_add nftables default
 rc_add spice-vdagentd default
 rc_add apk-polkit-server default
+rc_add cervino-user-services default
 rc_add local default
 rc_add live-user default
 rc_add gdm default

@@ -1,0 +1,20 @@
+#!/bin/sh
+# Adds the services that versions since the one upgraded from have brought
+# to their runlevels, once: as post-install, a later upgrade leaves a
+# service the user took out alone. The version is the time of the commit
+# it was built from (see build-alpine-gnome-iso.sh).
+
+ver_old=$2
+
+# Before Alpine 3.25's OpenRC user services, PipeWire was started by an
+# autostart entry: cervino-user-services gives existing users the user
+# services new ones get (see the APKBUILD).
+if [ "$(apk version -t "$ver_old" 20261204.091943)" = '<' ]; then
+	rc-update -q add cervino-user-services default
+	# Now too, for a sys install's next login (the service runs at the next
+	# start). An atomic install's update runs in a chroot without /home,
+	# where this finds no home directories.
+	/usr/libexec/cervino/user-services
+fi
+
+exit 0

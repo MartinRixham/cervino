@@ -32,12 +32,15 @@ license="Apache-2.0"
 # enables the services of the -openrc packages.
 # freetype and adwaita-fonts: passphrase-prompt and its font, which the
 # initramfs gets from here (see cervino-passphrase below).
+# openrc-user-pam starts the user services at login; setpriv runs
+# user-services as each user (see PipeWire below).
 depends="/bin/sh doas freetype adwaita-fonts gjs gnome-console apk-polkit-rs-openrc apparmor-openrc avahi-openrc
 	bluez-openrc chrony-openrc cups-openrc earlyoom-openrc networkmanager-openrc
-	nftables-openrc openrc openrc-settingsd-openrc zram-init-openrc $DEPENDS"
+	nftables-openrc openrc openrc-settingsd-openrc openrc-user-pam setpriv zram-init-openrc
+	$DEPENDS"
 replaces="alpine-baselayout alpine-baselayout-data busybox-openrc dbus-openrc
-	earlyoom-openrc openrc shadow zram-init-openrc"
-install="$pkgname.post-install"
+	earlyoom-openrc openrc openrc-user-pam shadow zram-init-openrc"
+install="$pkgname.post-install $pkgname.post-upgrade"
 # What only a virtual machine needs (see vm below): in the image's world, and
 # left out of a system installed on real hardware, as the SPICE guest agent
 # is (see live/setup-disk).
@@ -287,6 +290,49 @@ wireplumber.profiles = {
 EOF
 	makefile root:root 0644 "$pkgdir"/usr/share/wireplumber/scripts/cervino/raop.lua \
 		< "$startdir"/raop.lua
+
+	# PipeWire, WirePlumber and pipewire-pulse run as OpenRC user services
+	# (their /etc/user/init.d scripts), as Alpine has had them since 3.25. At
+	# login, pam_openrc (openrc-user-pam; Alpine's base-session, which GDM's
+	# services include, has it) starts the user's OpenRC: its boot runlevel,
+	# which pam_openrc waits for and takes the environment of, then default.
+	# The session bus (the user dbus service, on $XDG_RUNTIME_DIR/bus) is in
+	# boot, so it is up before the session starts and GDM uses it rather than
+	# starting a bus of its own that PipeWire would not be on.
+	# User runlevels are in the home directory only; new users get these from
+	# /etc/skel (busybox adduser and useradd copy it), users from before 3.25
+	# from user-services, run by the cervino-user-services service at boot.
+	for _svc in boot/dbus default/pipewire default/wireplumber default/pipewire-pulse; do
+		mkdir -p "$pkgdir"/etc/skel/.config/rc/runlevels/"${_svc%/*}"
+		ln -s /etc/user/init.d/"${_svc#*/}" "$pkgdir"/etc/skel/.config/rc/runlevels/"$_svc"
+	done
+	makefile root:root 0755 "$pkgdir"/usr/libexec/cervino/user-services \
+		< "$startdir"/user-services
+	makefile root:root 0755 "$pkgdir"/etc/init.d/cervino-user-services <<'EOF'
+#!/sbin/openrc-run
+description="Sets up OpenRC user services for users from before them"
+
+depend() {
+	need localmount
+	before gdm
+}
+
+start() {
+	ebegin "Setting up user services"
+	/usr/libexec/cervino/user-services
+	eend $?
+}
+EOF
+	# The PAM service openrc-user opens a session with, for the user's
+	# services. Alpine's is all of base-session, whose pam_gnome_keyring
+	# would start a keyring daemon there, before the session bus, that the
+	# login session would then use. pam_elogind gives the services
+	# XDG_RUNTIME_DIR.
+	makefile root:root 0644 "$pkgdir"/etc/pam.d/openrc-user <<'EOF'
+#%PAM-1.0
+session include base-session-noninteractive
+-session optional pam_elogind.so
+EOF
 
 	# sshd (installed, not enabled) serves sftp with the external sftp-server,
 	# which runs as the user outside sshd's AppArmor profile: Alpine's default,
