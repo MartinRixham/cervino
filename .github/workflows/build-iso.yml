@@ -333,16 +333,23 @@ jobs:
           CONTAINER: docker
         run: test/kernel.sh out/repo
 
-  # ci/vm-test.sh (README.md, Prebuilt ISOs), once per install mode, each
-  # on a runner of its own: the VM needs 8 GB, and a runner has 16.
+  # ci/vm-test.sh (README.md, Prebuilt ISOs), once per install mode, and
+  # an atomic install on an encrypted (LUKS) disk too, each on a runner of
+  # its own: the VM needs 8 GB, and a runner has 16. (Listed in include
+  # alone, as encrypt added to an install list would join atomic's job.)
   vm-test:
+    name: vm-test (${{ matrix.install }}${{ matrix.encrypt && ', luks' || '' }})
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
-        install: [atomic, sys]
+        include:
+          - install: atomic
+          - install: atomic
+            encrypt: true
+          - install: sys
     steps:
       - uses: actions/checkout@v7
 
@@ -374,13 +381,14 @@ jobs:
       - name: Test ISO in VM
         env:
           INSTALL_MODE: ${{ matrix.install }}
+          ENCRYPT: ${{ matrix.encrypt && '1' || '' }}
           WORKDIR: ${{ runner.temp }}/vm-test
         run: ci/vm-test.sh out/*.iso out/repo
 
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: vm-test-logs-${{ matrix.install }}
+          name: vm-test-logs-${{ matrix.install }}${{ matrix.encrypt && '-luks' || '' }}
           path: ${{ runner.temp }}/vm-test/*.log
           retention-days: 14
 

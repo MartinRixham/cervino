@@ -4,9 +4,10 @@
 #
 # Tests the ISO end to end in QEMU/KVM, driven over the serial console, in
 # the boots README.md (Prebuilt ISOs) describes: install (as an atomic or a
-# sys install, $INSTALL_MODE), packages (adds the build's packages the image
-# leaves out, from PACKAGES, the build's out/repo; default: repo next to the
-# ISO), test and, for atomic installs, upgrade (ci/guest/upgrade.sh).
+# sys install, $INSTALL_MODE, on an encrypted disk with $ENCRYPT), packages
+# (adds the build's packages the image leaves out, from PACKAGES, the
+# build's out/repo; default: repo next to the ISO), test and, for atomic
+# installs, upgrade (ci/guest/upgrade.sh).
 #
 # Exits non-zero if any boot or any test fails. The serial console
 # output of each boot is streamed to stdout and kept in $WORKDIR/<stage>.log.
@@ -27,8 +28,15 @@
 # IDE), the serial console is ttyAMA0, and the display a virtio GPU (the
 # machine has none of its own).
 #
+# An encrypted install (atomic only) is given its passphrase, $passphrase
+# below, on the serial console: at the install, where setup-disk asks for
+# it, and at each boot after, where the initramfs's disk-passphrase does
+# (cervino-desktop's passphrase-prompt, which draws on the VM's display,
+# writes its prompt on the serial console too).
+#
 # Environment overrides:
 #   INSTALL_MODE  atomic or sys, setup-disk's -m (default: atomic)
+#   ENCRYPT     1 to encrypt the disk, setup-disk's -e (default: not)
 #   WORKDIR     disk image, logs etc. (default: ./vm-test)
 #   VM_MEMORY   guest RAM; the live system runs from RAM (default: 8G)
 #   VM_CPUS     guest CPUs (default: all host CPUs)
@@ -45,10 +53,14 @@ WORKDIR=$(realpath -m "${WORKDIR:-./vm-test}")
 VM_MEMORY=${VM_MEMORY:-8G}
 VM_CPUS=${VM_CPUS:-$(nproc)}
 INSTALL_MODE=${INSTALL_MODE:-atomic}
+ENCRYPT=${ENCRYPT:-}
+passphrase=cervino-ci
 
 die() { echo "error: $*" >&2; exit 1; }
 
 case $INSTALL_MODE in atomic | sys) ;; *) die "INSTALL_MODE must be atomic or sys" ;; esac
+case $ENCRYPT in "" | 0) ENCRYPT= ;; 1) ;; *) die "ENCRYPT must be 1 or empty" ;; esac
+[[ -z $ENCRYPT || $INSTALL_MODE == atomic ]] || die "ENCRYPT needs an atomic install"
 
 arch=x86_64
 [[ $ISO == *-aarch64.iso ]] && arch=aarch64
@@ -90,6 +102,17 @@ vm_start() {
 	tee "$log" < "$WORKDIR"/serial.out &
 	tee_pid=$!
 	exec 3<>"$WORKDIR"/serial.in
+	[[ -z $ENCRYPT || $vm == install ]] || unlock
+}
+
+# unlock: gives the initramfs the encrypted disk's passphrase, once it asks:
+# passphrase-prompt's prompt (on the serial console as well as the screen),
+# or disk-passphrase's own, when there is no framebuffer to draw on.
+unlock() {
+	wait_for 'Enter the passphrase to start the system: |Enter passphrase for [^ ]*: ' 600
+	echo
+	echo ">>> [$vm] unlocking the disk"
+	send "$passphrase"
 }
 
 # vm_stop: powers the VM off and waits for QEMU to exit.
@@ -136,6 +159,13 @@ wait_for() {
 # vm_run USER COMMAND SECONDS: logs in as USER (with an empty password) on
 # the serial console, runs the command there and sets $rc to its exit status.
 vm_run() {
+	vm_send "$1" "$2"
+	vm_wait "$3"
+}
+
+# vm_send USER COMMAND: vm_run's first half, which logs in and starts the
+# command; vm_wait SECONDS, its second, which waits for its exit status.
+vm_send() {
 	wait_for 'login: ' 1200
 	vm_user=$1
 	send "$1"
@@ -145,7 +175,10 @@ vm_run() {
 	# The marker is printed with printf so that the echoed command line
 	# cannot match it.
 	send "$2; printf '@@RC=%s@@\\n' \$?"
-	wait_for '@@RC=[0-9]+@@' "$3"
+}
+
+vm_wait() {
+	wait_for '@@RC=[0-9]+@@' "$1"
 	rc=${match//[!0-9]/}
 	echo
 	echo ">>> [$vm] exit status $rc"
@@ -249,7 +282,25 @@ cmdline=$(awk '$1 == "APPEND" { $1 = ""; print; exit }
 vm_start install "${cdrom[@]}" \
 	-kernel "$WORKDIR"/vmlinuz-lts -initrd "$WORKDIR"/initramfs-lts \
 	-append "$cmdline console=$console,115200"
-vm_run root "$unpack_share && /tmp/ci/ci/guest/install.sh $INSTALL_MODE" 3600
+vm_send root "$unpack_share && /tmp/ci/ci/guest/install.sh $INSTALL_MODE${ENCRYPT:+ $passphrase}"
+# setup-disk asks for an encrypted disk's passphrase, twice, after the
+# other questions (answered by install.sh's answer file), unless the
+# install fails before.
+if [[ -n $ENCRYPT ]]; then
+	wait_for 'Passphrase for the disk\? \(will not echo\)|@@RC=[0-9]+@@' 3600
+fi
+if [[ -n $ENCRYPT && $match == @@* ]]; then
+	rc=${match//[!0-9]/}
+	echo
+	echo ">>> [$vm] exit status $rc, before the passphrase was asked for"
+else
+	if [[ -n $ENCRYPT ]]; then
+		send "$passphrase"
+		wait_for 'Passphrase for the disk\? \(again\)' 60
+		send "$passphrase"
+	fi
+	vm_wait 3600
+fi
 vm_stop
 ((rc == 0)) || die "installing with setup-alpine failed"
 

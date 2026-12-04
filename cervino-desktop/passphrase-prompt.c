@@ -15,7 +15,8 @@
  * doesn't draw over it. It reads keys from that virtual terminal (the
  * keyboard of the screen it draws on) and from its standard input, which
  * is a serial console instead when the kernel's console is one (an arm64
- * VM's firmware or console= on the command line can make it so).
+ * VM's firmware or console= on the command line can make it so), where it
+ * writes the prompt as a line of text too.
  *
  * Exit status: 0, the passphrase printed; 1, none (end of input, a signal
  * or the tries exhausted); 2, the prompt could not be shown (no
@@ -450,6 +451,25 @@ static int open_tty(void)
 	return nin ? 0 : -1;
 }
 
+/*
+ * The prompt as text on a serial console, its standard input when that is
+ * not the screen's terminal: whoever types there doesn't see the screen,
+ * and would otherwise see nothing while the boot waits (ci/vm-test.sh
+ * waits for it before it types the passphrase). Written once the terminal
+ * is set up, so that what is typed after it isn't flushed. NULL ends its
+ * line, once the prompt is done.
+ */
+static void prompt_serial(const char *before)
+{
+	if (nin == 0 || in[0] != STDIN_FILENO || kd == STDIN_FILENO)
+		return;
+	if (before)
+		fprintf(stderr, "%s%s: %s: ", before, title, description);
+	else
+		fputc('\n', stderr);
+	fflush(stderr);
+}
+
 /* --- Checking ----------------------------------------------------------- */
 
 /* Whether the command accepts the passphrase on its standard input. */
@@ -593,6 +613,7 @@ int main(int argc, char **argv)
 	int caret = 1, result = 1;
 	long typed = now_ms();
 	show(st, caret);
+	prompt_serial("\n");
 	for (;;) {
 		int idle = now_ms() - typed >= 10000;
 		int c = get_byte(idle ? -1 : 600);
@@ -618,6 +639,7 @@ int main(int argc, char **argv)
 					if (--tries <= 0 || quit)
 						break;
 					st = WRONG;
+					prompt_serial("\nWrong passphrase. ");
 					goto redraw;
 				}
 			}
@@ -643,6 +665,7 @@ redraw:
 		show(st, caret);
 	}
 
+	prompt_serial(NULL);
 	/* The screen as the console left it, so that its messages follow. */
 	for (size_t i = 0; i < (size_t)fb.w * fb.h; i++)
 		fb.shadow[i] = 0;
