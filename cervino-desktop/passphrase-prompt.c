@@ -18,10 +18,18 @@
  * VM's firmware or console= on the command line can make it so), where it
  * writes the prompt as a line of text too.
  *
+ * A KMS driver makes /dev/fb0 only once it finds a display connected,
+ * which can be long after the prompt starts (a Pi's vc4, with a screen
+ * that is off or slow to wake, and no firmware framebuffer). With a DRM
+ * device but no framebuffer yet, the prompt waits for one, reading keys
+ * meanwhile, and is drawn as soon as it appears, with what has been typed
+ * so far. The virtual terminal is in graphics mode from the start, so that
+ * the console isn't drawn on the framebuffer first.
+ *
  * Exit status: 0, the passphrase printed; 1, none (end of input, a signal
  * or the tries exhausted); 2, the prompt could not be shown (no
- * framebuffer, terminal or font) and nothing was read, so the caller can
- * ask on the console instead.
+ * framebuffer or DRM device, terminal or font) and nothing was read, so
+ * the caller can ask on the console instead.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -79,7 +87,7 @@ static const char *description = "Enter the passphrase to start the system";
 /* Where keys come from: standard input and the virtual terminal (kd). */
 static int in[2] = { -1, -1 }, nin;
 static struct termios saved_tio[2];
-static int kd = -1, graphics;
+static int kd = -1, graphics, text;
 static volatile sig_atomic_t quit;
 
 static char pass[MAXPASS + 1];
@@ -349,6 +357,8 @@ static void flush(int top, int bottom)
 
 static void show(enum state st, int caret)
 {
+	if (!fb.mem)
+		return; /* no framebuffer yet: the prompt is text */
 	draw(st, caret);
 	flush(band_top, band_bottom);
 }
@@ -371,29 +381,32 @@ static void on_signal(int sig)
 	quit = 1;
 }
 
+/* Leaves fb as it was (no framebuffer) if it fails, so it can be retried. */
 static int open_fb(void)
 {
-	fb.fd = open("/dev/fb0", O_RDWR | O_CLOEXEC);
-	if (fb.fd < 0 || ioctl(fb.fd, FBIOGET_VSCREENINFO, &fb.var) ||
-	    ioctl(fb.fd, FBIOGET_FSCREENINFO, &fb.fix))
+	struct fb f = { .mem = MAP_FAILED };
+	f.fd = open("/dev/fb0", O_RDWR | O_CLOEXEC);
+	if (f.fd < 0)
 		return -1;
-	struct fb_var_screeninfo *v = &fb.var;
-	if (fb.fix.type != FB_TYPE_PACKED_PIXELS || fb.fix.visual != FB_VISUAL_TRUECOLOR ||
+	struct fb_var_screeninfo *v = &f.var;
+	if (ioctl(f.fd, FBIOGET_VSCREENINFO, v) || ioctl(f.fd, FBIOGET_FSCREENINFO, &f.fix) ||
+	    f.fix.type != FB_TYPE_PACKED_PIXELS || f.fix.visual != FB_VISUAL_TRUECOLOR ||
 	    (v->bits_per_pixel != 16 && v->bits_per_pixel != 24 && v->bits_per_pixel != 32) ||
 	    !v->red.length || v->red.length > 8 || !v->green.length || v->green.length > 8 ||
 	    !v->blue.length || v->blue.length > 8)
-		return -1;
-	fb.w = (int)v->xres;
-	fb.h = (int)v->yres;
-	fb.len = fb.fix.smem_len;
-	fb.mem = mmap(NULL, fb.len, PROT_READ | PROT_WRITE, MAP_SHARED, fb.fd, 0);
-	if (fb.mem == MAP_FAILED)
-		return -1;
-	if ((size_t)(v->yoffset + v->yres) * fb.fix.line_length > fb.len)
-		return -1;
-	fb.shadow = malloc((size_t)fb.w * fb.h * sizeof *fb.shadow);
-	if (!fb.shadow)
-		return -1;
+		goto fail;
+	f.w = (int)v->xres;
+	f.h = (int)v->yres;
+	f.len = f.fix.smem_len;
+	if ((size_t)(v->yoffset + v->yres) * f.fix.line_length > f.len)
+		goto fail;
+	f.mem = mmap(NULL, f.len, PROT_READ | PROT_WRITE, MAP_SHARED, f.fd, 0);
+	if (f.mem == MAP_FAILED)
+		goto fail;
+	f.shadow = malloc((size_t)f.w * f.h * sizeof *f.shadow);
+	if (!f.shadow)
+		goto fail;
+	fb = f;
 	for (size_t i = 0; i < (size_t)fb.w * fb.h; i++)
 		fb.shadow[i] = WINDOW_BG;
 
@@ -405,6 +418,28 @@ static int open_fb(void)
 		dense = fb.h >= 2000;
 	scale = dense ? 2 : 1;
 	return 0;
+
+fail:
+	if (f.mem != MAP_FAILED)
+		munmap(f.mem, f.len);
+	close(f.fd);
+	return -1;
+}
+
+/*
+ * Whether a KMS driver is loaded, whose framebuffer may come later, once a
+ * display is connected.
+ */
+static int have_drm(void)
+{
+	return access("/sys/class/drm/card0", F_OK) == 0;
+}
+
+/* The framebuffer cleared to the prompt's background. */
+static void start_fb(void)
+{
+	ioctl(fb.fd, FBIOBLANK, FB_BLANK_UNBLANK);
+	flush(0, fb.h);
 }
 
 static int open_font(const char *path)
@@ -452,16 +487,16 @@ static int open_tty(void)
 }
 
 /*
- * The prompt as text on a serial console, its standard input when that is
- * not the screen's terminal: whoever types there doesn't see the screen,
+ * The prompt as text: on a serial console, its standard input when that is
+ * not the screen's terminal, as whoever types there doesn't see the screen,
  * and would otherwise see nothing while the boot waits (ci/vm-test.sh
  * waits for it before it types the passphrase). Written once the terminal
  * is set up, so that what is typed after it isn't flushed. NULL ends its
  * line, once the prompt is done.
  */
-static void prompt_serial(const char *before)
+static void prompt_text(const char *before)
 {
-	if (nin == 0 || in[0] != STDIN_FILENO || kd == STDIN_FILENO)
+	if (!text)
 		return;
 	if (before)
 		fprintf(stderr, "%s%s: %s: ", before, title, description);
@@ -592,10 +627,11 @@ int main(int argc, char **argv)
 	}
 	char **cmd = optind < argc ? argv + optind : NULL;
 
-	if (open_font(font) || open_fb() || open_tty()) {
+	if (open_font(font) || (open_fb() && !have_drm()) || open_tty()) {
 		restore();
 		return 2;
 	}
+	text = in[0] == STDIN_FILENO && kd != STDIN_FILENO;
 
 	struct sigaction sa = { .sa_handler = on_signal };
 	sigaction(SIGTERM, &sa, NULL);
@@ -605,20 +641,25 @@ int main(int argc, char **argv)
 
 	if (kd >= 0 && ioctl(kd, KDSETMODE, KD_GRAPHICS) == 0)
 		graphics = 1;
-	ioctl(fb.fd, FBIOBLANK, FB_BLANK_UNBLANK);
-	flush(0, fb.h);
+	if (fb.mem)
+		start_fb();
 
 	/* GTK's caret: blinking every 600 ms, and steady after 10 s idle. */
 	enum state st = TYPING;
 	int caret = 1, result = 1;
 	long typed = now_ms();
 	show(st, caret);
-	prompt_serial("\n");
+	prompt_text("\n");
 	for (;;) {
 		int idle = now_ms() - typed >= 10000;
-		int c = get_byte(idle ? -1 : 600);
+		/* Without a framebuffer, it is looked for every 200 ms. */
+		int c = get_byte(!fb.mem ? 200 : idle ? -1 : 600);
 		if (c == -2)
 			break;
+		if (!fb.mem && open_fb() == 0) {
+			start_fb();
+			show(st, caret);
+		}
 		if (c == -1) {
 			caret = idle || !caret;
 			show(st, caret);
@@ -639,7 +680,7 @@ int main(int argc, char **argv)
 					if (--tries <= 0 || quit)
 						break;
 					st = WRONG;
-					prompt_serial("\nWrong passphrase. ");
+					prompt_text("\nWrong passphrase. ");
 					goto redraw;
 				}
 			}
@@ -665,11 +706,13 @@ redraw:
 		show(st, caret);
 	}
 
-	prompt_serial(NULL);
+	prompt_text(NULL);
 	/* The screen as the console left it, so that its messages follow. */
-	for (size_t i = 0; i < (size_t)fb.w * fb.h; i++)
-		fb.shadow[i] = 0;
-	flush(0, fb.h);
+	if (fb.mem) {
+		for (size_t i = 0; i < (size_t)fb.w * fb.h; i++)
+			fb.shadow[i] = 0;
+		flush(0, fb.h);
+	}
 	restore();
 	if (result == 0 && fwrite(pass, 1, passlen, stdout) != passlen)
 		result = 1;

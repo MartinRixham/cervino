@@ -94,9 +94,12 @@ failed() {
 tries=5
 
 # On the framebuffer, in Adwaita's style: passphrase-prompt checks each
-# passphrase with cryptsetup, and asks again while it is wrong. It exits 2
-# without reading anything when it can't draw (no framebuffer), and then
-# the console asks.
+# passphrase with cryptsetup, and asks again while it is wrong. With a KMS
+# driver but no framebuffer yet (it makes none until it finds a display
+# connected), it waits for one, taking keys meanwhile, and draws the prompt
+# then. It
+# exits 2 without reading anything when it can't draw at all (no
+# framebuffer or KMS driver), and then the console asks.
 prompt=/usr/libexec/cervino/passphrase-prompt
 if [ -x "$prompt" ]; then
 	if [ -n "$dev" ]; then
