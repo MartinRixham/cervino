@@ -321,7 +321,8 @@ patched packages' debug symbols are there too, as their `-dbg` packages
 
 **Update Alpine Linux** in the app grid (or `doas update-alpine` in a
 terminal) asks for your password, upgrades every package in a terminal
-window, and then, when a newer stable Alpine release is out, offers to
+window, updates the system-wide Flatpak apps and runtimes (in place, on an
+atomic install too, as they live in the shared `/var`), and then, when a newer stable Alpine release is out, offers to
 upgrade the system to it: it moves `/etc/apk/repositories` (and
 `cervino.list`) to the new branch, upgrades `apk-tools` and then everything
 with `apk upgrade --available`, and offers to restart. The release is only

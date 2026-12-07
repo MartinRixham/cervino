@@ -1,6 +1,7 @@
 #!/bin/sh
-# update-alpine: upgrades the installed packages, then offers to upgrade the
-# system to a newer stable Alpine release when one is out.
+# update-alpine: upgrades the installed packages and the system-wide Flatpaks,
+# then offers to upgrade the system to a newer stable Alpine release when one
+# is out.
 # update-alpine add|del PACKAGE...: adds or removes packages; add --upgrade
 # also upgrades those already installed.
 # update-alpine rollback [ID]: goes back to the version of the system before
@@ -84,7 +85,7 @@ finish() {
 		if [ -n "$staged_id" ]; then
 			echo "An update is waiting already: the system starts with it next time."
 		else
-			echo "There are no updates."
+			echo "There are no updates to the system's packages."
 		fi
 		exit 0
 	fi
@@ -270,6 +271,18 @@ esac
 
 echo "Updating the installed packages..."
 run apk upgrade --update-cache || exit
+
+# The system-wide Flatpaks (GNOME Software's apps and their runtimes). They
+# live in /var/lib/flatpak, which every version of an atomic install shares,
+# so they are updated in place, on the running system, rather than in the new
+# version; Flatpak deploys each one whole or not at all. A failure (no network,
+# say) leaves them for next time and does not stop the system's update.
+if command -v flatpak > /dev/null; then
+	echo
+	echo "Updating the Flatpak apps..."
+	flatpak update --system -y ||
+		echo "Could not update the Flatpak apps (see above); GNOME Software can try again."
+fi
 
 # The release branch the repositories point at; nothing to offer on edge.
 re='^[[:space:]]*(https?://[^[:space:]]*)/(v[0-9]+\.[0-9]+)/main/?[[:space:]]*$'
