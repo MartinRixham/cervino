@@ -151,6 +151,15 @@ prepare() {
 	default_prepare
 	cp "$srcdir"/stab.h toolkit/crashreporter/google-breakpad/src/
 
+	# Cervino: from 162 firefox.js locks the Nova prefs on, so the ones
+	# vendor-prefs.js sets off are ignored. Unlock them (a no-op before 162)
+	# and check they are no longer locked: the old UI's styles and code are
+	# still there behind them.
+	sed -i -E '/^pref\("browser\.(newtabpage\.activity-stream\.)?nova\.enabled",/s/, *locked\);/);/' \
+		browser/app/profile/firefox.js
+	! grep -E '^pref\("browser\.(newtabpage\.activity-stream\.)?nova\.enabled",.*locked' \
+		browser/app/profile/firefox.js
+
 	export CFLAGS="${CFLAGS/-fstack-clash-protection/} -g0 -O2"
 	export CXXFLAGS="${CXXFLAGS/-fstack-clash-protection/} -g0 -O2 -Wno-deprecated-builtins -Wno-deprecated-declarations"
 
