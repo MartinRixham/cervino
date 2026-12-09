@@ -2,10 +2,13 @@
 # Contributor: Rasmus Thomsen <oss@cogitri.dev>
 # Maintainer: Patrycja Rosa <alpine@ptrcnull.me>
 #
-# Alpine's community/firefox (_alpine below) with v4l2-m2m-only.patch, ours:
-# at startup Firefox probes every /dev/video* device for video decoding,
-# one process after another, and a Pi 5 has 17 of them, 16 of them the
-# camera ISP's, which holds up startup by about 0.3 s. pkgver is Alpine's,
+# Alpine's community/firefox (_alpine below) with our patches:
+# v4l2-m2m-only.patch: at startup Firefox probes every /dev/video* device
+# for video decoding, one process after another, and a Pi 5 has 17 of them,
+# 16 of them the camera ISP's, which holds up startup by about 0.3 s.
+# nova-radii.patch: Mozilla's Nova redesign (on for good from 162) with the
+# corner radii from before it, and the container tab line in the tab.
+# pkgver is Alpine's,
 # plus _p and our patch set's number, so it ranks above Alpine's (but below
 # Alpine's next version). build-alpine-gnome-iso.sh stops when Alpine's
 # firefox is no longer _alpine.
@@ -26,10 +29,10 @@
 _alpine=161.0.1-r0
 _pgo_rev=33d569888c777e03a147c8318550602589eca55d
 pkgname=firefox
-pkgver=161.0.1_p1
+pkgver=161.0.1_p2
 _pkgver=${pkgver%_p*}
 _releasedate=2026-12-02
-pkgrel=1
+pkgrel=0
 pkgdesc="Firefox web browser"
 url="https://www.firefox.com/"
 # Cervino: built for the Pi only, the build below for aarch64 only.
@@ -119,6 +122,7 @@ source="$pkgname-$_pkgver.tar.xz::https://ftp.mozilla.org/pub/firefox/releases/$
 	wasm2c-various-archs.patch
 	widevine.patch
 	v4l2-m2m-only.patch
+	nova-radii.patch
 
 	loong0003-Define-HWCAP_LOONGARCH_LSX_and_LASX.patch
 	loong0004-Fix-ycbcr-chromium_types-warning.patch
@@ -150,15 +154,6 @@ _clear_vendor_checksums() {
 prepare() {
 	default_prepare
 	cp "$srcdir"/stab.h toolkit/crashreporter/google-breakpad/src/
-
-	# Cervino: from 162 firefox.js locks the Nova prefs on, so the ones
-	# vendor-prefs.js sets off are ignored. Unlock them (a no-op before 162)
-	# and check they are no longer locked: the old UI's styles and code are
-	# still there behind them.
-	sed -i -E '/^pref\("browser\.(newtabpage\.activity-stream\.)?nova\.enabled",/s/, *locked\);/);/' \
-		browser/app/profile/firefox.js
-	! grep -E '^pref\("browser\.(newtabpage\.activity-stream\.)?nova\.enabled",.*locked' \
-		browser/app/profile/firefox.js
 
 	export CFLAGS="${CFLAGS/-fstack-clash-protection/} -g0 -O2"
 	export CXXFLAGS="${CXXFLAGS/-fstack-clash-protection/} -g0 -O2 -Wno-deprecated-builtins -Wno-deprecated-declarations"
@@ -377,6 +372,7 @@ cba98253849cba4e2d8ac45b30ab59c74eb4ce9a4357ec00049b8bdf1069342e7470b8f963315a4a
 8fa667c261ba4af4e779ac115edf3e295a69501beb79b70c828e6dad75be40e3af75a0d94dcadc27fbf72a2b7cb511d550b53184165dfd712aa5eb0fa1ab443e  wasm2c-various-archs.patch
 869a3b248bad9e04c274771fd098e820dcd7d4ac5848168a4078ebdf084fbca87f53bff5ac8356643ec58aba286fc81863c9271ad906b8ef7de4e9bf2cdfc339  widevine.patch
 1c194e5280e9130cdf4f2d75a74b4ee1ddee5bb0888289402d0fdb3fb88cb59623b7b898b1d15d3765ed654b374d118c85d2838986860103a2ad22692e62a9af  v4l2-m2m-only.patch
+f605c3537c16510b8a2453df977af83db644005e7117b098b659c47178b57502d8bd44fa04ffec0f45a1751ddd53537baa673cb54a0bf7155dd075f4c57b11fd  nova-radii.patch
 121dabcfa4941df21a25fba0450a0d55588089c2c423e65f0862af0db1d12db90fb3e384a95d321cdc0a53b87cade4ab77990a342e18e91f00617e0e8a3998f7  loong0003-Define-HWCAP_LOONGARCH_LSX_and_LASX.patch
 f95b3a8338b34c98ae028278fcec3a1ae48d8de9fa9eed54544151ae994b57b8d0ff0e6363632257d3cbe9452bcd93ade5c139cf728d0a149a038a179a0b4016  loong0004-Fix-ycbcr-chromium_types-warning.patch
 1b742269d9a191ae61cfc402864c341a0d12282aa75ae532b04c795a0bfe040700d8f437444072b23be46a100654ba2081d60d7b47e7035ab19c254b81b6dc96  loong0005-disable-lul.patch
@@ -385,5 +381,5 @@ bb0643870a732b78246799595f4f7e05a48ce9ebb8947b8b2d39fe7993770c1d02e19e5dfbe17c86
 4560083a0642ba2764539e56cdd45a8d5c1a7a5855f8b09b7f5f7a3c107520a2b6aac84df62a24394f18003c0429ad3f177342c1667e40820870d7d950975bc1  firefox.desktop
 9869ef092609af4caed6aa27f3de6ac49b91ef993ccbfd8a2080465def442d3b02745fbe3c71d362f07c3075d46f388a023c0ad8ebb5f6ffd37e601d997b74f7  distribution.ini
 382510375b1a2fa79be0ab79e3391a021ae2c022429ffbaa7e7a69166f99bb56d01e59a1b10688592a29238f21c9d6977672bd77f9fae439b66bdfe0c55ddb15  mozilla-location.keys
-0c35b9e7111e1aaa2ba669f0740bf146db00f0c50f915c703ef667ec4f48d5e94fa6c0b30100837fc25b9039d8bf918eb81cae1e1bba556f28150cc0029fe438  vendor-prefs.js
+4530f5d1793cca9c0644206a9cdd846f50209e2fe63d4b7324f9607bc5466e3571dc3caaf7c79600e40b4bfd71e6fb13f50526acf926b12ce571961110ff9ae7  vendor-prefs.js
 "

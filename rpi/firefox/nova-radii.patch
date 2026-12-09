@@ -1,0 +1,82 @@
+Cervino: Mozilla's Nova redesign, but with the corner radii from before it
+and a container tab's line back in the tab along its top edge. 162 locks
+Nova on and starts deleting the classic styles, so instead of turning Nova
+off this changes the few things about it that matter:
+
+- tokens-shared.css: a last token layer with the pre-Nova radii (these are
+  every radius the Nova token layers change; tabs, buttons, the URL bar,
+  popups and menus get theirs from them),
+- extension-popup-panel.css: extension popups' radius, hard-coded to match
+  Nova's popup radius,
+- tabs.css: the container line as before Nova.
+
+diff --git a/browser/components/extensions/extension-popup-panel.css b/browser/components/extensions/extension-popup-panel.css
+index 272025d..10b1bc9 100644
+--- a/browser/components/extensions/extension-popup-panel.css
++++ b/browser/components/extensions/extension-popup-panel.css
+@@ -26,3 +26,11 @@ body {
+     border-radius: 0;
+   }
+ }
++
++/* Cervino: the pre-Nova 8px of --popup-border-radius (see tokens-shared.css),
++ * but for the Linux fallback to square corners above. */
++body {
++  @media not ((-moz-platform: linux) and (not (-moz-gtk-csd-transparency-available))) {
++    border-radius: 8px;
++  }
++}
+diff --git a/browser/themes/shared/tabbrowser/tabs.css b/browser/themes/shared/tabbrowser/tabs.css
+index aecaa1a..f9b1a2f 100644
+--- a/browser/themes/shared/tabbrowser/tabs.css
++++ b/browser/themes/shared/tabbrowser/tabs.css
+@@ -3709,3 +3709,24 @@ toolbar:not(#TabsToolbar) #firefox-view-button {
+   white-space: nowrap;
+   width: 100%;
+ }
++
++/* Cervino: a container tab's line as before the Nova redesign: in the tab,
++ * along its top edge (its inner edge with vertical tabs), not floating
++ * outside it short of the rounded corners. !important as Nova's rules for
++ * it are many and specific. */
++.tabbrowser-tab[usercontextid] > .tab-stack > .tab-background > .tab-context-line {
++  position: relative !important;
++  inset: auto !important;
++  width: auto !important;
++  height: 2px !important;
++  margin: 0 calc(var(--tab-border-radius) / 2) !important;
++  border: none !important;
++  border-radius: var(--border-radius-xsmall) !important;
++  background: var(--identity-icon-color) !important;
++
++  #tabbrowser-tabs[orient="vertical"] & {
++    width: 2px !important;
++    height: auto !important;
++    margin: calc(var(--tab-border-radius) / 2) 0 !important;
++  }
++}
+diff --git a/toolkit/themes/shared/design-system/dist/tokens-shared.css b/toolkit/themes/shared/design-system/dist/tokens-shared.css
+index c36244d..ed9246a 100644
+--- a/toolkit/themes/shared/design-system/dist/tokens-shared.css
++++ b/toolkit/themes/shared/design-system/dist/tokens-shared.css
+@@ -1199,3 +1199,20 @@
+     }
+   }
+ }
++
++/* Cervino: the corner radii from before the Nova redesign. A layer of its
++ * own, after (so over) the Nova token layers above. */
++@layer tokens-cervino {
++  :root,
++  :host(.anonymous-content-host) {
++    --border-radius-xsmall: 2px;
++    --border-radius-small: 4px;
++    --border-radius-medium: 8px;
++    --border-radius-xlarge: var(--border-radius-large);
++    --button-border-radius: var(--border-radius-medium);
++    --input-search-border-radius: var(--input-border-radius);
++    --link-border-radius-focus: var(--border-radius-small);
++    --panel-menuitem-border-radius: var(--border-radius-small);
++    --popup-border-radius: var(--border-radius-medium);
++  }
++}

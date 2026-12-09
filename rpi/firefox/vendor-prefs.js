@@ -29,7 +29,7 @@ pref("toolkit.telemetry.bhrPing.enabled", false);
 pref("datareporting.healthreport.uploadEnabled", false);
 pref("datareporting.usage.uploadEnabled", false);
 
-// Disable the Nova UI redesign by default
-pref("browser.nova.enabled", false);
-pref("browser.newtabpage.activity-stream.nova.enabled", false);
+// Nova, Mozilla's redesign, is on (and from 162 can't be turned off):
+// nova-radii.patch makes its corners the classic ones. Hide its themes
+// picker in about:addons.
 pref("browser.aboutaddons.novaThemesPickerEnabled", false);
