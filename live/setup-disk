@@ -284,10 +284,10 @@ mount -t btrfs "$dev" "$mnt" &&
 	btrfs -q subvolume create "$mnt"/roots/"$id" &&
 	btrfs -q subvolume create "$mnt"/roots/"$id"/etc &&
 	umount "$mnt" || die "could not create the subvolumes on $dev"
-mount -t btrfs -o noatime,subvol=/roots/"$id" "$dev" "$mnt" &&
+mount -t btrfs -o noatime,compress=zstd:1,subvol=/roots/"$id" "$dev" "$mnt" &&
 	mkdir -p "$mnt"/var "$mnt"/home "$mnt$bootdir" &&
-	mount -t btrfs -o noatime,subvol=/@var "$dev" "$mnt"/var &&
-	mount -t btrfs -o noatime,subvol=/@home "$dev" "$mnt"/home &&
+	mount -t btrfs -o noatime,compress=zstd:1,subvol=/@var "$dev" "$mnt"/var &&
+	mount -t btrfs -o noatime,compress=zstd:1,subvol=/@home "$dev" "$mnt"/home &&
 	mount -t vfat "$esp" "$mnt$bootdir" || die "could not mount $dev"
 
 # The system: the image the live system runs from, then the live /etc
@@ -303,8 +303,9 @@ rm -f "$mnt"/etc/runlevels/*/modloop
 uuid=$(blkid -s UUID -o value "$dev")
 f=$mnt/etc/fstab
 {
-	printf 'UUID=%s\t%s\tbtrfs\t%s\t0 0\n' "$uuid" / noatime \
-		"$uuid" /var noatime,subvol=/@var "$uuid" /home noatime,subvol=/@home
+	printf 'UUID=%s\t%s\tbtrfs\t%s\t0 0\n' "$uuid" / noatime,compress=zstd:1 \
+		"$uuid" /var noatime,compress=zstd:1,subvol=/@var \
+		"$uuid" /home noatime,compress=zstd:1,subvol=/@home
 	printf 'UUID=%s\t%s\tvfat\tnoatime,fmask=0133,dmask=0022\t0 2\n' \
 		"$(blkid -s UUID -o value "$esp")" "$bootdir"
 	# Swap on an encrypted disk gets a new random key at each boot (from

@@ -202,6 +202,21 @@ t_read_only_system() {
 
 t_read_only_system || true
 
+# An atomic install's volume is compressed. The initramfs mounts / without
+# fstab's options, which its remount at boot has to apply.
+t_compressed_volume() {
+	[ "$mode" != sys ] || return 0
+	desc="System volume mounted with zstd compression"
+	for d in / /var /home; do
+		awk -v d="$d" '$2 == d && $3 == "btrfs" { o = $4 }
+			END { exit o !~ /(^|,)compress=zstd:1(,|$)/ }' /proc/mounts ||
+			{ fail "$desc" "$d is not: $(grep " $d " /proc/mounts)"; return 1; }
+	done
+	pass "$desc"
+}
+
+t_compressed_volume || true
+
 # A runaway app in the session has to be killed by earlyoom, before the
 # kernel's OOM killer acts and without taking GNOME Shell with it. It runs
 # before the logout check, which needs the session, and its kill is covered

@@ -558,7 +558,8 @@ On a PC, an atomic install erases the disk and makes three partitions: a
 the disk, as Alpine sizes it; encrypted with a new random key at each boot
 if the disk is) and a btrfs volume, inside LUKS2 if you chose encryption
 (its passphrase is asked for at every boot; see
-[Encryption and automatic login](#encryption-and-automatic-login)). The volume holds each version
+[Encryption and automatic login](#encryption-and-automatic-login)). The
+volume is compressed (zstd, level 1) and holds each version
 of the system as a read-only subvolume, `roots/<date and time>`, with a
 writable `/etc` of its own nested in it, beside `@var` and `@home`, which
 all versions share and which are mounted on `/var` and `/home` (root's
