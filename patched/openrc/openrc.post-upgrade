@@ -1,0 +1,35 @@
+#!/bin/sh
+
+ver_old=$2
+
+mkdir -p run/openrc
+
+rename_service() {
+	oldname="$1"
+	newname="$2"
+
+	ret=1
+	for link in run/openrc/*/${oldname} etc/runlevels/*/${oldname}; do
+		newlink="${link%/*}/${newname}"
+		if [ -L "$link" ] && ! [ -L "$newlink" ]; then
+			target="$(readlink $link)"
+			ln -s "${target%/*}/$newname" "$newlink"
+			rm "$link"
+			ret=0
+			continue
+		fi
+		if [ -d "$link" ] && ! [ -d "$newlink" ]; then
+			mv "$link" "$newlink"
+			ret=0
+		fi
+	done
+
+	return $ret
+}
+
+if [ "$(apk version -t "$ver_old" '0.45-r0')" = '<' ]; then
+	# in 0.45 urandom was renamed to seedrng
+	rename_service urandom seedrng
+fi
+
+exit 0

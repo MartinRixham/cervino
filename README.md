@@ -249,7 +249,7 @@ longer applies) shows up without a push. You can also start it by hand from
 the Actions tab and choose an Alpine branch there. Pushing a `v*` tag also publishes the images
 as a GitHub release, and the packages built for them (`cervino-desktop`,
 `cervino-vlc`, `cervino-gstreamer`, `cervino-terminal`, `cervino-upnp`,
-`mutter`, `dnsmasq`, `libsoup3`, `pipewire`, `tui-torrent`, `bapk`, `qstop`,
+`mutter`, `dnsmasq`, `libsoup3`, `pipewire`, `openrc`, `tui-torrent`, `bapk`, `qstop`,
 `rpi-keyboard-config`, `tomesole`, `spotatui`,
 `mullvad-containers`, `pam-cryptsetup-keyring`, and the Pi's
 `wpa_supplicant`, `bluez`, `mesa`, `firefox`, `rpi-keyboard-fw-update` and
@@ -264,7 +264,8 @@ was copied to the installed system, runs `test/features.sh` in the
 installed user's GNOME session and `test/apparmor.sh` as root, runs an app
 in the session that takes memory until something kills it and checks that
 earlyoom does, before the kernel's OOM killer and without touching GNOME
-Shell, then logs out and checks that GDM's login screen comes back. It runs three times,
+Shell, checks that the user's first login gave a session at the first try,
+then logs out and checks that GDM's login screen comes back. It runs three times,
 in parallel on three runners: once as a sys install, and twice as an atomic
 install, once on an encrypted (LUKS) disk, whose passphrase it types on the
 serial console at the install and at each start (where
@@ -826,15 +827,18 @@ a custom profile (`gnomelive`) that extends `profile_standard`:
      job of its own, only when its sources or Alpine's version change,
      and the image's build takes them all from there (`ONLY` and
      `CACHE_ONLY`);
-   - for every target, `mutter`, `showtime`, `dnsmasq`, `libsoup3` and
-     `pipewire`, built from [`patched/`](patched): Alpine's, with patches of
+   - for every target, `mutter`, `showtime`, `dnsmasq`, `libsoup3`,
+     `pipewire` and `openrc`, built from [`patched/`](patched): Alpine's, with patches of
      ours that keep GNOME
      Shell from crashing when a window's buffer can't be loaded onto the
      GPU (as can happen going fullscreen on the Pi), Showtime's sound from
      skipping on an AirPlay speaker, names from failing to resolve
-     through a VPN after switching between VPN connections, and an
+     through a VPN after switching between VPN connections, an
      AirPlay speaker's sound from cutting out when it misses a packet
-     (PipeWire didn't send one again when the speaker asked), and with
+     (PipeWire didn't send one again when the speaker asked), and a
+     user's first login, or the first after an update to the user
+     services, from ending at once (OpenRC wrote a message into the
+     session's environment in place of the session bus's address), and with
      libsoup's upstream fix that keeps media shared with Media Sharing
      from stopping after a second;
    - for every target, the packages in [`extra/`](extra), which Alpine

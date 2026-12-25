@@ -41,6 +41,10 @@ grep -qx "AutomaticLogin=$user" /etc/gdm/custom.conf || {
 	echo "AccountsService did not write the automatic login to GDM's custom.conf" >&2
 	exit 1
 }
+# This is the user's first login, with no cache of the user services'
+# dependencies, as after an update to them (see t_first_login).
+rm -rf /home/"$user"/.cache/rc
+login_lines=$(wc -l < /var/log/messages 2>/dev/null) || login_lines=0
 rc-service gdm restart
 
 # pgrep differs between busybox and procps (which setup/ installs), so look
@@ -277,6 +281,34 @@ t_memory_pressure() {
 }
 
 t_memory_pressure || true
+
+# The first login has to give a session that stays. When one ends at once,
+# GDM's automatic login starts another, which hides it here, but a user who
+# typed a password is left with an empty login screen. OpenRC's message about
+# making the dependency cache did that, ending up in the session's environment
+# in place of the session bus's address (patched/openrc).
+t_first_login() {
+	desc="First login gets a session at the first try"
+	logins=$(tail -n +"$((login_lines + 1))" /var/log/messages 2>/dev/null |
+		grep -cF "pam_openrc[$user]") || :
+	starts=$(tail -n +"$((login_lines + 1))" /var/log/messages 2>/dev/null |
+		grep -F "pam_openrc[$user]" | grep -c 'starting session') || :
+	[ "$starts" = 1 ] || {
+		fail "$desc" "$starts logins of $user logged instead of 1 ($logins lines from pam_openrc)"
+		return 1
+	}
+	bus=$(tr '\0' '\n' < /proc/"$pid"/environ | sed -n 's/^DBUS_SESSION_BUS_ADDRESS=//p')
+	case $bus in
+	unix:path=/run/user/"$uid"/bus*) ;;
+	*)
+		fail "$desc" "the session's bus is '$bus', not the user's dbus service"
+		return 1
+		;;
+	esac
+	pass "$desc"
+}
+
+t_first_login || true
 
 # Logging out has to end the user's session and bring back GDM's login
 # screen: its own gnome-shell, running as gdm, in seat0's active session and

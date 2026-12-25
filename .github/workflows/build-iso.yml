@@ -79,6 +79,7 @@ jobs:
           - dnsmasq
           - libsoup3
           - pipewire
+          - openrc
           - tui-torrent
           - bapk
           - qstop

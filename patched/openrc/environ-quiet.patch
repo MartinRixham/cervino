@@ -1,0 +1,23 @@
+Keep rc-environ's messages out of the environment pam_openrc reads.
+
+When a user's dependency cache is missing or out of date (the first login,
+or the first after an update to the user services), rc-environ prints
+" * Caching service dependencies ... [ ok ]" to its standard output, which
+is the environ file. pam_openrc then takes the message as the start of the
+first variable's name, the session has no DBUS_SESSION_BUS_ADDRESS, and
+GNOME's exits at once.
+
+--- a/sh/openrc-user.sh.in
++++ b/sh/openrc-user.sh.in
+@@ -31,7 +31,10 @@
+ 	start)
+ 		cp -pr "$cachedir"/* "$svcdir" 2>/dev/null
+ 		openrc --user boot || exit 1
+-		rc-environ --user -0n -r boot > "$userdir/environ" || ewarn "failed to export boot environment"
++		# openrc deletes the dependency cache after a boot runlevel that made
++		# it, so rc-environ makes it again, saying so on its standard output:
++		# quiet, or the message becomes part of the first variable's name.
++		EINFO_QUIET=yes rc-environ --user -0n -r boot > "$userdir/environ" || ewarn "failed to export boot environment"
+ 		printf '\n' >&3
+ 		exec openrc --user "${rc_default_runlevel:-default}"
+ 		;;
