@@ -70,9 +70,11 @@ host_main() {
 	fi
 
 	if [[ -z ${ALPINE_BRANCH:-} ]]; then
+		# awk reads to the end: were it to exit at the first match, curl
+		# could fail writing the rest, and with pipefail so would this.
 		ALPINE_BRANCH=$(curl -fsSL \
 			"$MIRROR/latest-stable/releases/$ARCH/latest-releases.yaml" |
-			awk '/branch:/ { print $2; exit }') ||
+			awk '/branch:/ && !b { b = $2 } END { print b }') ||
 			die "could not determine latest Alpine release; set ALPINE_BRANCH"
 	fi
 	[[ $ALPINE_BRANCH =~ ^v[0-9]+\.[0-9]+$ ]] || die "bad ALPINE_BRANCH: $ALPINE_BRANCH"
